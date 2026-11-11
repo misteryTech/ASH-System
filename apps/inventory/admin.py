@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    BatchConsumption,
     Brand,
     Category,
     InventoryActivityLog,
@@ -12,8 +13,42 @@ from .models import (
     ProductImage,
     ProductPriceHistory,
     ProductSupplier,
+    StockBatch,
     Supplier,
 )
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """View-only in Django admin: stock batches and consumptions may only be
+    created or changed through stock_fifo.py, so nobody can bypass FIFO."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StockBatch)
+class StockBatchAdmin(ReadOnlyAdmin):
+    list_display = [
+        "batch_number", "product", "supplier", "date_received", "quantity_received",
+        "quantity_remaining", "unit_cost", "is_opening_balance", "received_by",
+    ]
+    list_filter = ["is_opening_balance", "supplier"]
+    search_fields = ["batch_number", "invoice_number", "product__name", "product__sku"]
+    date_hierarchy = "date_received"
+
+
+@admin.register(BatchConsumption)
+class BatchConsumptionAdmin(ReadOnlyAdmin):
+    list_display = ["created_at", "batch", "product", "movement_type", "quantity", "unit_cost", "reference", "created_by"]
+    list_filter = ["movement_type"]
+    search_fields = ["batch__batch_number", "product__name", "product__sku", "reference"]
+    date_hierarchy = "created_at"
 
 
 class ProductImageInline(admin.TabularInline):

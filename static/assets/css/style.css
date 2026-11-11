@@ -365,14 +365,14 @@ h6 {
 }
 
 .logo img {
-  max-height: 26px;
-  margin-right: 6px;
+  max-height: 40px;
+  margin-right: 10px;
 }
 
 .logo span {
   font-size: 26px;
   font-weight: 700;
-  color: #012970;
+  color: #fd781f;
   font-family: "Nunito", sans-serif;
 }
 
@@ -1230,4 +1230,65 @@ h6 {
   text-align: center;
   font-size: 13px;
   color: #012970;
+}
+/*--------------------------------------------------------------
+# App icon styles (based on the NiceAdmin dashboard info-cards)
+# The theme scopes these to `.dashboard`; these versions work on any page.
+--------------------------------------------------------------*/
+.info-card {
+  padding-bottom: 10px;
+}
+
+.info-card h6 {
+  font-size: 28px;
+  color: #012970;
+  font-weight: 700;
+  margin: 0;
+  padding: 0;
+}
+
+.card-icon {
+  font-size: 32px;
+  line-height: 0;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  flex-grow: 0;
+  color: #4154f1;
+  background: #f6f6fe;
+}
+
+/* Smaller round icon, used in section headings */
+.card-icon.card-icon-sm {
+  font-size: 18px;
+  width: 36px;
+  height: 36px;
+}
+
+/* Tones: blue / green / orange match the sample's sales / revenue / customers cards */
+.card-icon.icon-blue   { color: #4154f1; background: #f6f6fe; }
+.card-icon.icon-green  { color: #2eca6a; background: #e0f8e9; }
+.card-icon.icon-orange { color: #ff771d; background: #ffecdf; }
+.card-icon.icon-red    { color: #dc3545; background: #fdecee; }
+.card-icon.icon-teal   { color: #0dcaf0; background: #e2f9fd; }
+.card-icon.icon-purple { color: #7b4ef1; background: #f0ebfe; }
+.card-icon.icon-gray   { color: #6c757d; background: #eef0f2; }
+
+/* Notifications: highlight unread items in the header bell */
+.header-nav .notifications .notification-unread {
+  background-color: #f6f9ff;
+}
+.header-nav .notifications .notification-unread h4::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4154f1;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.header-nav .notifications {
+  max-height: 80vh;
+  overflow-y: auto;
 }

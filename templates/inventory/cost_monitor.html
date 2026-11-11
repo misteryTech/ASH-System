@@ -1,0 +1,133 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Cost Monitor{% endblock %}
+{% block page_title %}Cost Monitor{% endblock %}
+{% block breadcrumb %}Cost Monitor{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <div class="card-body py-3">
+    <h5 class="card-title mb-1 p-0">Batch Cost Monitor</h5>
+    <div class="small text-muted">
+      Compares each product's latest delivery cost with the delivery before it, and checks the margin at the current selling price.
+      Margin below <strong>{{ threshold|floatformat:0 }}%</strong> counts as low.
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="?show=up" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Cost Went Up</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-red rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-graph-up-arrow"></i></div>
+          <div class="ps-3"><h6>{{ counts.cost_up }}</h6></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="?show=down" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Cost Went Down</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-green rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-graph-down-arrow"></i></div>
+          <div class="ps-3"><h6>{{ counts.cost_down }}</h6></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="?show=low_margin" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Low Margin</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-exclamation-triangle"></i></div>
+          <div class="ps-3"><h6>{{ counts.low_margin }}</h6></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <div class="card info-card flex-fill">
+      <div class="card-body">
+        <h5 class="card-title">Stock Value (FIFO Cost)</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-cash-stack"></i></div>
+          <div class="ps-3"><h6>₱{{ inventory_value|floatformat:"2g" }}</h6></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div class="d-flex flex-wrap gap-2">
+        {% for key, name in views %}
+        <a href="?show={{ key }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" class="btn btn-sm {% if show == key %}btn-primary{% else %}btn-outline-primary{% endif %}">{{ name }}</a>
+        {% endfor %}
+      </div>
+      <form method="get" class="d-flex gap-2">
+        {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+        <input type="text" name="q" class="form-control form-control-sm" placeholder="Product or SKU" value="{{ query }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
+      </form>
+    </div>
+
+    <h5 class="card-title pt-0">{{ show_label }} <span>| {{ rows|length }} product{{ rows|length|pluralize }}</span></h5>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Latest Batch</th>
+            <th class="text-end">Previous Cost</th>
+            <th class="text-end">Latest Cost</th>
+            <th class="text-end">Change</th>
+            <th class="text-end">Selling Price</th>
+            <th class="text-end">Margin</th>
+            <th class="text-end">On Hand</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td>
+              <a href="{% url 'inventory:product_detail' r.product.pk %}">{{ r.product.name }}</a>
+              <div class="small text-muted"><code>{{ r.product.sku }}</code></div>
+            </td>
+            <td class="text-nowrap">
+              <a href="{% url 'inventory:stock_batch_detail' r.batch_id %}"><code>{{ r.batch_number }}</code></a>
+              <div class="small text-muted">{{ r.date_received|date:"M j, Y" }}</div>
+            </td>
+            <td class="text-end text-nowrap">{% if r.previous_cost is not None %}₱{{ r.previous_cost|floatformat:"2g" }}{% else %}—{% endif %}</td>
+            <td class="text-end text-nowrap">₱{{ r.latest_cost|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap">
+              {% if r.change == "HIGHER" %}<span class="badge bg-danger">▲ Higher</span>
+              {% elif r.change == "LOWER" %}<span class="badge bg-success">▼ Lower</span>
+              {% elif r.change == "SAME" %}<span class="badge bg-secondary">Same</span>
+              {% else %}<span class="badge bg-light text-dark border">First</span>{% endif %}
+              {% if r.change_amount %}<div class="small {% if r.change_amount > 0 %}text-danger{% else %}text-success{% endif %}">{% if r.change_amount > 0 %}+{% endif %}₱{{ r.change_amount|floatformat:"2g" }} ({% if r.change_amount > 0 %}+{% endif %}{{ r.change_percent|floatformat:1 }}%)</div>{% endif %}
+            </td>
+            <td class="text-end text-nowrap">₱{{ r.product.selling_price|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap {% if r.low_margin %}text-danger fw-semibold{% endif %}">
+              ₱{{ r.margin|floatformat:"2g" }}
+              <div class="small">{% if r.margin_percent is not None %}{{ r.margin_percent|floatformat:1 }}%{% else %}no price{% endif %}
+                {% if r.low_margin %}<span class="badge bg-warning text-dark ms-1">Low</span>{% endif %}</div>
+            </td>
+            <td class="text-end">{{ r.product.quantity_on_hand }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-4">No products in this view.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

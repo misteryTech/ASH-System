@@ -1,0 +1,200 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Incoming Stock Log{% endblock %}
+{% block page_title %}Incoming Stock Log{% endblock %}
+{% block breadcrumb %}Incoming Stock{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+    <div>
+      <h5 class="card-title mb-1 p-0">Incoming Stock Log</h5>
+      <div class="small text-muted">
+        Every delivery received, one FIFO batch per delivery.
+        Period: <strong>{{ period_label }}</strong> · Results: <strong>{{ stats.batch_count }}</strong> batch{{ stats.batch_count|pluralize:"es" }}
+      </div>
+    </div>
+    <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary"><i class="bi bi-box-seam me-1"></i> Back to Products</a>
+  </div>
+</div>
+
+<!-- Summary Cards (follow the filters) -->
+<div class="row">
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <div class="card info-card flex-fill">
+      <div class="card-body">
+        <h5 class="card-title">Batches Received</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-boxes"></i></div>
+          <div class="ps-3"><h6>{{ stats.batch_count }}</h6></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <div class="card info-card flex-fill">
+      <div class="card-body">
+        <h5 class="card-title">Units Received</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-teal rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-box-arrow-in-down"></i></div>
+          <div class="ps-3"><h6>{{ stats.units_received }}</h6></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <div class="card info-card flex-fill">
+      <div class="card-body">
+        <h5 class="card-title">Total Cost</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-green rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-cash-stack"></i></div>
+          <div class="ps-3"><h6>₱{{ stats.total_cost|default:0|floatformat:"2g" }}</h6></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <div class="card info-card flex-fill">
+      <div class="card-body">
+        <h5 class="card-title">Open Batches</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-hourglass-split"></i></div>
+          <div class="ps-3"><h6>{{ stats.open_batches }}</h6></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <a href="?quick=today" class="btn btn-sm {% if selected_quick == 'today' %}btn-primary{% else %}btn-outline-primary{% endif %}">Today</a>
+      <a href="?quick=this_week" class="btn btn-sm {% if selected_quick == 'this_week' %}btn-primary{% else %}btn-outline-primary{% endif %}">This Week</a>
+      <a href="?quick=this_month" class="btn btn-sm {% if selected_quick == 'this_month' %}btn-primary{% else %}btn-outline-primary{% endif %}">This Month</a>
+      <a href="{% url 'inventory:stock_incoming_list' %}" class="btn btn-sm btn-outline-secondary">All Time</a>
+    </div>
+    <form method="get" class="row g-2 align-items-end">
+      {% if selected_quick %}<input type="hidden" name="quick" value="{{ selected_quick }}">{% endif %}
+      <div class="col-lg-4 col-md-6">
+        <label class="form-label small mb-1" for="q">Search</label>
+        <input type="text" id="q" name="q" class="form-control" placeholder="Product, SKU, batch no., invoice/DR no." value="{{ query }}">
+      </div>
+      <div class="col-lg-2 col-md-6">
+        <label class="form-label small mb-1" for="supplier">Supplier</label>
+        <select id="supplier" name="supplier" class="form-select">
+          <option value="">All Suppliers</option>
+          {% for s in suppliers %}
+          <option value="{{ s.pk }}" {% if selected_supplier == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}{% if not s.is_active %} (inactive){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label small mb-1" for="status">Status</label>
+        <select id="status" name="status" class="form-select">
+          <option value="">All</option>
+          <option value="open" {% if selected_status == "open" %}selected{% endif %}>Open</option>
+          <option value="depleted" {% if selected_status == "depleted" %}selected{% endif %}>Depleted</option>
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label small mb-1" for="date_from">Date From</label>
+        <input type="date" id="date_from" name="date_from" class="form-control" value="{{ date_from }}" {% if selected_quick %}disabled{% endif %}>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label small mb-1" for="date_to">Date To</label>
+        <input type="date" id="date_to" name="date_to" class="form-control" value="{{ date_to }}" {% if selected_quick %}disabled{% endif %}>
+      </div>
+      <div class="col-12 d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-funnel me-1"></i> Apply Filters</button>
+        <a href="{% url 'inventory:stock_incoming_list' %}" class="btn btn-outline-secondary">Reset</a>
+        {% if selected_quick %}<span class="small text-muted align-self-center">Quick period active — click "All Time" to use custom dates.</span>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Batches -->
+<div class="card">
+  <div class="card-body">
+    <form method="post" action="{% url 'inventory:stock_batch_labels_bulk_print' %}" target="_blank" id="bulkLabelForm">
+    {% csrf_token %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <h5 class="card-title">Batches Received</h5>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small text-muted">Enter label quantities in the <strong>Labels</strong> column, then</span>
+        <button type="submit" class="btn btn-sm btn-outline-dark"><i class="bi bi-upc-scan me-1"></i> Print Selected Labels</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Batch No.</th>
+            <th>Date Received</th>
+            <th>Product</th>
+            <th>Supplier</th>
+            <th>Reference</th>
+            <th class="text-end">Received</th>
+            <th class="text-end">Remaining</th>
+            <th class="text-end">Unit Cost</th>
+            <th class="text-end">Total Cost</th>
+            <th>Status</th>
+            <th>Received By</th>
+            <th style="width: 90px;">Labels</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in page_obj %}
+          <tr>
+            <td class="text-nowrap">
+              <a href="{% url 'inventory:stock_batch_detail' b.pk %}"><code>{{ b.batch_number }}</code></a>
+              {% if b.is_opening_balance %}<span class="badge bg-info text-dark ms-1">Opening</span>{% endif %}
+            </td>
+            <td class="text-nowrap">{{ b.date_received|date:"M j, Y" }}</td>
+            <td>
+              <a href="{% url 'inventory:product_detail' b.product.pk %}">{{ b.product.name }}</a>
+              <div class="small text-muted"><code>{{ b.product.sku }}</code></div>
+            </td>
+            <td>{{ b.supplier.name|default:"—" }}</td>
+            <td>{{ b.invoice_number|default:"—" }}</td>
+            <td class="text-end">{{ b.quantity_received }}</td>
+            <td class="text-end fw-semibold">{{ b.quantity_remaining }}</td>
+            <td class="text-end text-nowrap">
+              ₱{{ b.unit_cost|floatformat:"2g" }}
+              {% with badge=b.cost_badge %}<div><span class="badge {{ badge.1 }}" title="{% if b.previous_unit_cost is not None %}Previous delivery: ₱{{ b.previous_unit_cost|floatformat:'2g' }}{% else %}First delivery of this product{% endif %}">{{ badge.0 }}</span></div>{% endwith %}
+            </td>
+            <td class="text-end text-nowrap">₱{{ b.total_cost|floatformat:"2g" }}</td>
+            <td><span class="badge {{ b.status_badge_class }}">{{ b.status }}</span></td>
+            <td>{{ b.received_by.get_full_name|default:b.received_by.username|default:"—" }}</td>
+            <td><input type="number" name="qty_{{ b.pk }}" min="0" max="200" value="0" class="form-control form-control-sm" aria-label="Labels for {{ b.batch_number }}"></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="12" class="text-center text-muted py-4">No batches match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    </form>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav>
+      <ul class="pagination justify-content-center mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="{% querystring page=1 %}">First</a></li>
+        <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.previous_page_number %}">Previous</a></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.next_page_number %}">Next</a></li>
+        <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.paginator.num_pages %}">Last</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

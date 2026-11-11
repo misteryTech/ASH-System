@@ -3,6 +3,7 @@ from django.db.models import Count, F, Q, Sum
 from django.shortcuts import render
 
 from apps.accounts.models import User
+from apps.inventory.cost_monitor import cost_monitor_counts, inventory_value
 from apps.inventory.models import Brand, Category, InventoryActivityLog, Manufacturer, Product
 
 ROLE_TEMPLATES = {
@@ -36,10 +37,14 @@ def dashboard_view(request):
     else:
         template = ROLE_TEMPLATES.get(role, "dashboard/cashier_dashboard.html")
 
+    if role in (User.Roles.OWNER, User.Roles.INVENTORY):
+        context["cost_counts"] = cost_monitor_counts()
+
     if role == User.Roles.OWNER:
         context["recent_inventory_activity"] = (
             InventoryActivityLog.objects.select_related("user", "product").all()[:10]
         )
+        context["inventory_value"] = inventory_value()
 
     if role == User.Roles.INVENTORY:
         active_products = Product.objects.filter(is_active=True)

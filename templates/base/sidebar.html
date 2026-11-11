@@ -1,142 +1,194 @@
 <!-- ======= Sidebar ======= -->
+{% with un=request.resolver_match.url_name app=request.resolver_match.app_name %}
 <aside id="sidebar" class="sidebar">
 
   <ul class="sidebar-nav" id="sidebar-nav">
 
     <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'dashboard:index' %}{% else %}collapsed{% endif %}" href="{% url 'dashboard:index' %}">
+      <a class="nav-link {% if app != 'dashboard' %}collapsed{% endif %}" href="{% url 'dashboard:index' %}">
         <i class="bi bi-grid"></i>
         <span>Dashboard</span>
       </a>
     </li><!-- End Dashboard Nav -->
 
     {% if request.user.is_administrator or request.user.is_superuser %}
-    <li class="nav-heading">Administration</li>
     <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'accounts:user_list' %}{% else %}collapsed{% endif %}" href="{% url 'accounts:user_list' %}">
-        <i class="bi bi-people"></i>
-        <span>User Management</span>
+      <a class="nav-link {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'activity_log_list' or app == 'notifications' %}{% else %}collapsed{% endif %}" data-bs-target="#admin-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-shield-check"></i><span>Administration</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'inventory:activity_log_list' %}{% else %}collapsed{% endif %}" href="{% url 'inventory:activity_log_list' %}">
-        <i class="bi bi-clock-history"></i>
-        <span>Inventory Activity Logs</span>
-      </a>
-    </li>
+      <ul id="admin-nav" class="nav-content collapse {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'activity_log_list' or app == 'notifications' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="{% url 'accounts:user_list' %}" class="{% if app == 'accounts' and 'user_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>User Management</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounts:password_request_list' %}" class="{% if app == 'accounts' and 'password_request' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Password Requests</span>
+            {% if pending_password_requests %}<span class="badge bg-warning text-dark rounded-pill ms-1">{{ pending_password_requests }}</span>{% endif %}
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:activity_log_list' %}" class="{% if un == 'activity_log_list' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Inventory Activity Logs</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'notifications:list' %}" class="{% if app == 'notifications' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Notifications</span>
+            {% if notif_unread_count %}<span class="badge bg-danger rounded-pill ms-auto">{{ notif_unread_count }}</span>{% endif %}
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Administration Nav -->
     {% endif %}
 
     {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
-    <li class="nav-heading">Inventory</li>
     <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:product_list' %}">
-        <i class="bi bi-box-seam"></i>
-        <span>Products</span>
+      <a class="nav-link {% if app == 'inventory' and un != 'activity_log_list' %}{% else %}collapsed{% endif %}" data-bs-target="#inventory-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-box-seam"></i><span>Inventory</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:category_list' %}">
-        <i class="bi bi-tags"></i>
-        <span>Categories</span>
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:brand_list' %}">
-        <i class="bi bi-award"></i>
-        <span>Brands</span>
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:manufacturer_list' %}">
-        <i class="bi bi-building"></i>
-        <span>Manufacturers</span>
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:supplier_list' %}">
-        <i class="bi bi-truck"></i>
-        <span>Suppliers</span>
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:barcode_bulk_select' %}">
-        <i class="bi bi-upc-scan"></i>
-        <span>Print Barcodes</span>
-      </a>
-    </li>
+      <ul id="inventory-nav" class="nav-content collapse {% if app == 'inventory' and un != 'activity_log_list' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un and 'barcode' not in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Products</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:stock_incoming_list' %}" class="{% if 'stock_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Incoming Stock</span>
+          </a>
+        </li>
+        {% if request.user.is_administrator or request.user.is_superuser %}
+        <li>
+          <a href="{% url 'inventory:cost_monitor' %}" class="{% if un == 'cost_monitor' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Cost Monitor</span>
+          </a>
+        </li>
+        {% endif %}
+        <li>
+          <a href="{% url 'inventory:category_list' %}" class="{% if 'category_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Categories</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:brand_list' %}" class="{% if 'brand_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Brands</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:manufacturer_list' %}" class="{% if 'manufacturer_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Manufacturers</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:supplier_list' %}" class="{% if 'supplier_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Suppliers</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:barcode_bulk_select' %}" class="{% if 'barcode' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Print Barcodes</span>
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Inventory Nav -->
     {% endif %}
 
     {% if request.user.is_owner %}
-    <li class="nav-heading">Business</li>
     <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'dashboard:index' %}">
-        <i class="bi bi-graph-up"></i>
-        <span>Business Overview</span>
+      <a class="nav-link {% if app == 'inventory' or app == 'dashboard' %}{% else %}collapsed{% endif %}" data-bs-target="#business-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-graph-up"></i><span>Business</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:product_list' %}">
-        <i class="bi bi-box-seam"></i>
-        <span>Products</span>
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'inventory:activity_log_list' %}{% else %}collapsed{% endif %}" href="{% url 'inventory:activity_log_list' %}">
-        <i class="bi bi-clock-history"></i>
-        <span>Inventory Activity Logs</span>
-      </a>
-    </li>
+      <ul id="business-nav" class="nav-content collapse {% if app == 'inventory' or app == 'dashboard' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="{% url 'dashboard:index' %}" class="{% if app == 'dashboard' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Business Overview</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Products</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:stock_incoming_list' %}" class="{% if 'stock_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Incoming Stock</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:cost_monitor' %}" class="{% if un == 'cost_monitor' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Cost Monitor</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:activity_log_list' %}" class="{% if un == 'activity_log_list' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Inventory Activity Logs</span>
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Business Nav -->
     {% endif %}
 
     {% if request.user.is_cashier %}
-    <li class="nav-heading">Sales</li>
     <li class="nav-item">
-      <a class="nav-link collapsed" href="#">
-        <i class="bi bi-cash-coin"></i>
-        <span>POS</span>
+      <a class="nav-link collapsed" data-bs-target="#sales-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-cash-coin"></i><span>Sales</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li>
+      <ul id="sales-nav" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="#">
+            <i class="bi bi-circle"></i><span>POS</span>
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Sales Nav -->
     {% endif %}
 
     {% if request.user.is_accounting_incharge %}
-    <li class="nav-heading">Accounting</li>
     <li class="nav-item">
-      <a class="nav-link collapsed" href="#">
-        <i class="bi bi-calculator"></i>
-        <span>Accounting</span>
+      <a class="nav-link {% if app == 'inventory' %}{% else %}collapsed{% endif %}" data-bs-target="#accounting-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-calculator"></i><span>Accounting</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'inventory:product_list' %}">
-        <i class="bi bi-box-seam"></i>
-        <span>Products</span>
-      </a>
-    </li>
+      <ul id="accounting-nav" class="nav-content collapse {% if app == 'inventory' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="#">
+            <i class="bi bi-circle"></i><span>Accounting</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Products</span>
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Accounting Nav -->
     {% endif %}
 
-    <li class="nav-heading">Account</li>
-
     <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'accounts:profile' %}{% else %}collapsed{% endif %}" href="{% url 'accounts:profile' %}">
-        <i class="bi bi-person"></i>
-        <span>Profile</span>
+      <a class="nav-link {% if un == 'profile' or un == 'change_password' %}{% else %}collapsed{% endif %}" data-bs-target="#account-nav" data-bs-toggle="collapse" href="#">
+        <i class="bi bi-person"></i><span>Account</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-    </li><!-- End Profile Page Nav -->
-
-    <li class="nav-item">
-      <a class="nav-link {% if request.resolver_match.view_name == 'accounts:change_password' %}{% else %}collapsed{% endif %}" href="{% url 'accounts:change_password' %}">
-        <i class="bi bi-shield-lock"></i>
-        <span>Change Password</span>
-      </a>
-    </li><!-- End Change Password Nav -->
-
-    <li class="nav-item">
-      <a class="nav-link collapsed" href="{% url 'accounts:logout' %}">
-        <i class="bi bi-box-arrow-right"></i>
-        <span>Logout</span>
-      </a>
-    </li><!-- End Logout Nav -->
+      <ul id="account-nav" class="nav-content collapse {% if un == 'profile' or un == 'change_password' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        <li>
+          <a href="{% url 'accounts:profile' %}" class="{% if un == 'profile' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Profile</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounts:change_password' %}" class="{% if un == 'change_password' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Change Password</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounts:logout' %}">
+            <i class="bi bi-circle"></i><span>Logout</span>
+          </a>
+        </li>
+      </ul>
+    </li><!-- End Account Nav -->
 
   </ul>
 
 </aside><!-- End Sidebar-->
+{% endwith %}

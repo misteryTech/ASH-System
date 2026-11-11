@@ -11,3 +11,10 @@ inventory_view_required = role_required(
 # given a dedicated log page (spec calls it "Administrator-only" in section
 # 13); Cashier has no access at all.
 inventory_log_view_required = role_required(User.Roles.ADMIN, User.Roles.OWNER)
+
+# Incoming Stock Log (FIFO batches): Administrator, Owner and Inventory
+# In-Charge. Accounting and Cashier get 403.
+incoming_stock_view_required = role_required(User.Roles.ADMIN, User.Roles.OWNER, User.Roles.INVENTORY)
+
+# Cost Monitor page: Administrator and Owner only.
+cost_monitor_view_required = role_required(User.Roles.ADMIN, User.Roles.OWNER)

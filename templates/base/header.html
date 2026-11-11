@@ -13,6 +13,47 @@
   <nav class="header-nav ms-auto">
     <ul class="d-flex align-items-center">
 
+      {% if notif_enabled %}
+      <li class="nav-item dropdown">
+        <a class="nav-link nav-icon" href="#" data-bs-toggle="dropdown" aria-label="Notifications">
+          <i class="bi bi-bell"></i>
+          {% if notif_unread_count %}<span class="badge bg-danger badge-number">{% if notif_unread_count > 99 %}99+{% else %}{{ notif_unread_count }}{% endif %}</span>{% endif %}
+        </a><!-- End Notification Icon -->
+
+        <ul class="dropdown-menu dropdown-menu-end dropdown-menu-arrow notifications">
+          <li class="dropdown-header">
+            {% if notif_unread_count %}You have {{ notif_unread_count }} new notification{{ notif_unread_count|pluralize }}{% else %}No new notifications{% endif %}
+            <a href="{% url 'notifications:list' %}"><span class="badge rounded-pill bg-primary p-2 ms-2">View all</span></a>
+          </li>
+          {% for n in notif_recent %}
+          <li><hr class="dropdown-divider"></li>
+          <li class="notification-item{% if not n.is_read %} notification-unread{% endif %}">
+            <i class="bi {{ n.icon }}"></i>
+            <a href="{% url 'notifications:open' n.pk %}" class="text-reset text-decoration-none flex-grow-1">
+              <h4>{{ n.title }}</h4>
+              <p>{{ n.message|truncatechars:90 }}</p>
+              <p>{{ n.created_at|timesince }} ago</p>
+            </a>
+          </li>
+          {% empty %}
+          <li><hr class="dropdown-divider"></li>
+          <li class="notification-item"><div><p class="mb-0">Nothing here yet.</p></div></li>
+          {% endfor %}
+          <li><hr class="dropdown-divider"></li>
+          <li class="dropdown-footer d-flex justify-content-between align-items-center px-3">
+            <a href="{% url 'notifications:list' %}">Show all notifications</a>
+            {% if notif_unread_count %}
+            <form method="post" action="{% url 'notifications:mark_all_read' %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-link btn-sm p-0">Mark all as read</button>
+            </form>
+            {% endif %}
+          </li>
+        </ul><!-- End Notification Dropdown Items -->
+      </li><!-- End Notification Nav -->
+      {% endif %}
+
       <li class="nav-item dropdown pe-3">
 
         <a class="nav-link nav-profile d-flex align-items-center pe-0" href="#" data-bs-toggle="dropdown">

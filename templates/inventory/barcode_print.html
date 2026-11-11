@@ -42,8 +42,44 @@
     .label .name { font-size: var(--name-size); font-weight: bold; margin-bottom: 2px; }
     .label .meta { font-size: var(--meta-size); color: #333; }
     .label img { max-width: 100%; margin: 4px 0; }
-    .label .price { font-size: calc(var(--name-size) + 1px); font-weight: bold; display: none; }
-    .label-sheet.show-price .price { display: block; }
+    /* Price: bigger, centered between the cost code and the batch number. */
+    .label .price {
+      font-size: calc(var(--name-size) * 1.6);
+      font-weight: bold;
+      line-height: 1.1;
+      white-space: nowrap;
+      visibility: hidden;  /* keeps its column when hidden, so the row layout doesn't shift */
+    }
+    .label-sheet.show-price .price { visibility: visible; }
+    .label .cost-code {
+      font-family: "Courier New", Courier, monospace;
+      font-size: var(--meta-size);
+      font-weight: bold;
+      letter-spacing: 1px;
+      visibility: hidden;
+    }
+    .label-sheet.show-cost-code .cost-code { visibility: visible; }
+    /* One row: cost code (left) | price (center) | batch number (right).
+       Equal side columns keep the price truly centered on the label. */
+    .label .code-row {
+      display: grid;
+      /* minmax(0, 1fr): both side columns stay exactly equal no matter how long
+         their text is, so the price is always dead center. */
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 6px;
+    }
+    .label .code-row .cost-code { justify-self: start; text-align: left; overflow-wrap: anywhere; }
+    .label .code-row .price { justify-self: center; }
+    .label .batch-no {
+      justify-self: end;
+      text-align: right;
+      font-family: "Courier New", Courier, monospace;
+      font-size: var(--meta-size);
+      font-weight: bold;
+      line-height: 1.15;
+      overflow-wrap: anywhere;  /* a long batch number wraps inside its own column instead of pushing the price */
+    }
     .toolbar .checkbox-field { display: flex; flex-direction: row; align-items: center; gap: 6px; }
     .toolbar .checkbox-field input { width: 16px; height: 16px; }
     @media print {
@@ -77,17 +113,25 @@
       <input type="checkbox" id="showPrice">
       <label for="showPrice" class="mb-0">Show Price</label>
     </div>
+    <div class="field checkbox-field">
+      <input type="checkbox" id="showCostCode" checked>
+      <label for="showCostCode" class="mb-0">Show Cost Code</label>
+    </div>
     <button type="button" onclick="window.print()">Print Labels</button>
     <span class="count">{{ labels|length }} label{{ labels|length|pluralize }}</span>
   </div>
   <div class="label-sheet" id="labelSheet">
-    {% for product in labels %}
+    {% for label in labels %}{% with product=label.product %}
     <div class="label">
       <div class="name">{{ product.name }}</div>
       <div class="meta">SKU: {{ product.sku }}{% if product.brand %} · {{ product.brand.name }}{% endif %}{% if product.size %} · {{ product.size }}{% endif %}</div>
       <img src="{% url 'inventory:product_barcode_image' product.pk %}" alt="Barcode">
-      <div class="price">{{ product.selling_price }}</div>
-    </div>
+      <div class="code-row">
+        <span class="cost-code">{{ label.cost_code }}</span>
+        <span class="price">₱{{ product.selling_price|floatformat:"2g" }}</span>
+        <span class="batch-no">{% if label.batch %}{{ label.batch.batch_number }}{% endif %}</span>
+      </div>
+    </div>{% endwith %}
     {% empty %}
     <p>No labels to print.</p>
     {% endfor %}
@@ -109,11 +153,13 @@
       sheet.style.setProperty("--name-size", size.nameSize);
       sheet.style.setProperty("--meta-size", size.metaSize);
       sheet.classList.toggle("show-price", document.getElementById("showPrice").checked);
+      sheet.classList.toggle("show-cost-code", document.getElementById("showCostCode").checked);
     }
 
     document.getElementById("labelSize").addEventListener("change", applyPrintOptions);
     document.getElementById("labelCols").addEventListener("change", applyPrintOptions);
     document.getElementById("showPrice").addEventListener("change", applyPrintOptions);
+    document.getElementById("showCostCode").addEventListener("change", applyPrintOptions);
     applyPrintOptions();
   </script>
 </body>

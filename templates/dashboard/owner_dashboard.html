@@ -12,6 +12,54 @@
   </div>
 </div>
 
+<!-- Batch cost monitoring -->
+<div class="row">
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="{% url 'inventory:cost_monitor' %}" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Stock Value <span>| FIFO cost</span></h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-cash-stack"></i></div>
+          <div class="ps-3"><h6>₱{{ inventory_value|floatformat:"2g" }}</h6></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="{% url 'inventory:cost_monitor' %}?show=up" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Cost Went Up</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-red rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-graph-up-arrow"></i></div>
+          <div class="ps-3"><h6>{{ cost_counts.cost_up }}</h6><span class="text-muted small">product{{ cost_counts.cost_up|pluralize }}</span></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="{% url 'inventory:cost_monitor' %}?show=down" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Cost Went Down</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-green rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-graph-down-arrow"></i></div>
+          <div class="ps-3"><h6>{{ cost_counts.cost_down }}</h6><span class="text-muted small">product{{ cost_counts.cost_down|pluralize }}</span></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-xxl-3 col-md-6 d-flex">
+    <a href="{% url 'inventory:cost_monitor' %}?show=low_margin" class="card info-card flex-fill text-decoration-none">
+      <div class="card-body">
+        <h5 class="card-title">Low Margin</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-exclamation-triangle"></i></div>
+          <div class="ps-3"><h6>{{ cost_counts.low_margin }}</h6><span class="text-muted small">product{{ cost_counts.low_margin|pluralize }}</span></div>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
 <div class="row">
   <div class="col-md-4">
     <div class="card">

@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.dashboard",
     "apps.inventory",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -42,8 +43,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "apps.accounts.middleware.SingleSessionMiddleware",
+    # Must come before the two account middlewares below, which add messages.
     "django.contrib.messages.middleware.MessageMiddleware",
+    "apps.accounts.middleware.SingleSessionMiddleware",
+    "apps.accounts.middleware.ForcePasswordChangeMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -60,6 +63,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.notifications.context_processors.notifications",
             ],
         },
     },
@@ -73,9 +77,9 @@ DATABASES = {
         "ENGINE": "django.db.backends.mysql",
         "NAME": os.environ.get("DB_NAME", "pos_system_db"),
         "USER": os.environ.get("DB_USER", "root"),
-        "PASSWORD": os.environ.get("DB_PASSWORD", ""),
+        "PASSWORD": os.environ.get("DB_PASSWORD", "admin"),
         "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
-        "PORT": os.environ.get("DB_PORT", "3306"),
+        "PORT": os.environ.get("DB_PORT", "3308"),
         "OPTIONS": {
             "charset": "utf8mb4",
         },
@@ -138,6 +142,10 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 # while the first session was active within this many minutes; after that the account
 # is considered abandoned (e.g. browser closed without logging out) and can log in again.
 SINGLE_LOGIN_IDLE_MINUTES = int(os.environ.get("SINGLE_LOGIN_IDLE_MINUTES", "10"))
+
+# Cost Monitor: a product is flagged "low margin" when the margin on its latest
+# batch, (selling price - unit cost) / selling price * 100, is below this.
+LOW_MARGIN_PERCENT = float(os.environ.get("LOW_MARGIN_PERCENT", "10"))
 
 # Secure cookies only work over HTTPS. Set USE_HTTPS=False in .env when running
 # with DEBUG=False on a plain-HTTP local network, otherwise login will not stick.

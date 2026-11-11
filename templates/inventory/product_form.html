@@ -6,15 +6,10 @@
 
 {% block extra_css %}
 <style>
-  .nav-tabs .nav-link.has-error {
-    color: #dc3545;
-    border-color: #dc3545 #dc3545 #fff;
-  }
-  .nav-tabs .nav-link.has-error::after {
-    content: "\2022";
-    color: #dc3545;
-    font-weight: bold;
-    margin-left: 4px;
+  .form-section + .form-section {
+    border-top: 1px solid #ebeef4;
+    margin-top: 1.75rem;
+    padding-top: 1.25rem;
   }
 </style>
 {% endblock %}
@@ -44,218 +39,213 @@
   <input type="hidden" name="confirm_duplicate" id="confirmDuplicateInput" value="">
 
   <div class="card">
-    <div class="card-body pt-3">
+    <div class="card-body pt-4">
 
-      <ul class="nav nav-tabs nav-tabs-bordered">
-        <li class="nav-item"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-basic">Basic Info</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-identifiers">Identifiers</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-physical">Physical</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-compat">Compatibility</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-specs">Specifications</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pricing">Pricing</button></li>
-      </ul>
-
-      <div class="tab-content pt-3">
-
-        <!-- Basic Info -->
-        <div class="tab-pane fade show active" id="tab-basic">
-          <div class="row g-3">
-            <div class="col-md-8">
-              <label class="form-label">Product Name <span class="text-danger">*</span></label>
-              {{ form.name }}
-              {% for e in form.name.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Category <span class="text-danger">*</span></label>
-              {{ form.category }}
-              {% for e in form.category.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-12">
-              <label class="form-label">Short Description</label>
-              {{ form.short_description }}
-            </div>
-            <div class="col-12">
-              <label class="form-label">Description</label>
-              {{ form.description }}
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Brand</label>
-              {{ form.brand }}
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Manufacturer</label>
-              {{ form.manufacturer }}
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Made By</label>
-              {{ form.made_by }}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Country of Origin</label>
-              {{ form.country_of_origin }}
-            </div>
-            <div class="col-md-6 d-flex align-items-end">
-              <div class="form-check">
-                {{ form.is_active }}
-                <label class="form-check-label">Active</label>
+      <!-- Images -->
+      <section class="form-section" id="images-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-images"></i></span> Images</h5>
+        <p class="text-muted small">
+          Upload 1 main image and up to 3 optional images (JPG, PNG or WEBP, max 5 MB each).
+          The main image is the one shown in lists. Choosing a file for a slot that already has an image replaces it.
+          {% if form.errors or images_form.errors %}<br><strong>If the form showed errors, choose your image files again before saving.</strong>{% endif %}
+        </p>
+        <div class="row g-3">
+          {% for slot in images_form.slots %}
+          <div class="col-sm-6 col-lg-3">
+            <div class="image-slot border rounded p-2 h-100 {% if slot.is_main %}border-primary{% endif %}">
+              <label class="form-label fw-semibold d-block">
+                {{ slot.image_field.label }}
+                {% if slot.is_main %}<span class="badge bg-primary ms-1">Main</span>{% else %}<span class="text-muted fw-normal small">(optional)</span>{% endif %}
+              </label>
+              <div class="ratio ratio-1x1 bg-light rounded mb-2 overflow-hidden">
+                <img class="slot-preview object-fit-contain {% if not slot.current %}d-none{% endif %}"
+                     src="{% if slot.current %}{{ slot.current.image.url }}{% endif %}" alt="{{ slot.image_field.label }}">
+                <div class="slot-placeholder d-flex align-items-center justify-content-center text-muted {% if slot.current %}d-none{% endif %}">
+                  <i class="bi bi-image fs-1"></i>
+                </div>
               </div>
+              {{ slot.image_field }}
+              {% for e in slot.image_field.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+              {% if slot.current %}
+              <div class="form-check mt-2">
+                {{ slot.remove_field }}
+                <label class="form-check-label small" for="{{ slot.remove_field.id_for_label }}">Remove this image</label>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <!-- Basic Info -->
+      <section class="form-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-teal rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-info-circle"></i></span> Basic Info</h5>
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label">Product Name <span class="text-danger">*</span></label>
+            {{ form.name }}
+            {% for e in form.name.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Category <span class="text-danger">*</span></label>
+            {{ form.category }}
+            {% for e in form.category.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-12">
+            <label class="form-label">Short Description</label>
+            {{ form.short_description }}
+          </div>
+          <div class="col-12">
+            <label class="form-label">Description</label>
+            {{ form.description }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Brand</label>
+            {{ form.brand }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Manufacturer</label>
+            {{ form.manufacturer }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Made By</label>
+            {{ form.made_by }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Country of Origin</label>
+            {{ form.country_of_origin }}
+          </div>
+          <div class="col-md-6 d-flex align-items-end">
+            <div class="form-check">
+              {{ form.is_active }}
+              <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Active</label>
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Identifiers -->
-        <div class="tab-pane fade" id="tab-identifiers">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label">SKU</label>
-              {{ form.sku }}
-              <div class="form-text">{{ form.sku.help_text }}</div>
-              {% for e in form.sku.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Barcode Number</label>
-              {{ form.barcode_number }}
-              <div class="form-text">{{ form.barcode_number.help_text }}</div>
-              {% for e in form.barcode_number.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Model Number</label>
-              {{ form.model_number }}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Part Number</label>
-              {{ form.part_number }}
-              {% for e in form.part_number.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">OEM Number</label>
-              {{ form.oem_number }}
-              {% for e in form.oem_number.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Alternate Part Number</label>
-              {{ form.alternate_part_number }}
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Supplier Part Number</label>
-              {{ form.supplier_part_number }}
-            </div>
+      <!-- Pricing & Stock -->
+      <section class="form-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-green rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-cash-stack"></i></span> Pricing &amp; Stock</h5>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label">Cost Price <span class="text-danger">*</span></label>
+            {{ form.cost_price }}
+            {% for e in form.cost_price.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Selling Price <span class="text-danger">*</span></label>
+            {{ form.selling_price }}
+            {% for e in form.selling_price.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Minimum Selling Price</label>
+            {{ form.minimum_selling_price }}
+            {% for e in form.minimum_selling_price.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Reorder Level <span class="text-danger">*</span></label>
+            {{ form.reorder_level }}
+            {% for e in form.reorder_level.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3"><label class="form-label">Wholesale Price</label>{{ form.wholesale_price }}</div>
+          <div class="col-md-3"><label class="form-label">Retail Price</label>{{ form.retail_price }}</div>
+          <div class="col-md-3"><label class="form-label">Suggested Retail Price</label>{{ form.suggested_retail_price }}</div>
+          <div class="col-md-3"><label class="form-label">Discounted Price</label>{{ form.discounted_price }}</div>
+        </div>
+      </section>
+
+      <!-- Identifiers -->
+      <section class="form-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-purple rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-upc"></i></span> Identifiers</h5>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">SKU</label>
+            {{ form.sku }}
+            <div class="form-text">{{ form.sku.help_text }}</div>
+            {% for e in form.sku.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Barcode Number</label>
+            {{ form.barcode_number }}
+            <div class="form-text">{{ form.barcode_number.help_text }}</div>
+            {% for e in form.barcode_number.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Model Number</label>
+            {{ form.model_number }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Part Number</label>
+            {{ form.part_number }}
+            {% for e in form.part_number.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">OEM Number</label>
+            {{ form.oem_number }}
+            {% for e in form.oem_number.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Alternate Part Number</label>
+            {{ form.alternate_part_number }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Supplier Part Number</label>
+            {{ form.supplier_part_number }}
           </div>
         </div>
+      </section>
 
-        <!-- Physical -->
-        <div class="tab-pane fade" id="tab-physical">
-          <div class="row g-3">
-            <div class="col-md-3"><label class="form-label">Color</label>{{ form.color }}</div>
-            <div class="col-md-3"><label class="form-label">Material</label>{{ form.material }}</div>
-            <div class="col-md-3"><label class="form-label">Finish</label>{{ form.finish }}</div>
-            <div class="col-md-3"><label class="form-label">Size</label>{{ form.size }}</div>
-            <div class="col-md-2"><label class="form-label">Length (mm)</label>{{ form.length }}</div>
-            <div class="col-md-2"><label class="form-label">Width (mm)</label>{{ form.width }}</div>
-            <div class="col-md-2"><label class="form-label">Height (mm)</label>{{ form.height }}</div>
-            <div class="col-md-2"><label class="form-label">Diameter (mm)</label>{{ form.diameter }}</div>
-            <div class="col-md-2"><label class="form-label">Thickness (mm)</label>{{ form.thickness }}</div>
-            <div class="col-md-2"><label class="form-label">Weight</label>{{ form.weight }}</div>
-            <div class="col-md-3">
-              <label class="form-label">Unit of Measurement <span class="text-danger">*</span></label>
-              {{ form.unit_of_measurement }}
-              {% for e in form.unit_of_measurement.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-5"><label class="form-label">Packaging Type</label>{{ form.packaging_type }}</div>
-            <div class="col-md-4"><label class="form-label">Quantity per Package</label>{{ form.quantity_per_package }}</div>
+      <!-- Physical -->
+      <section class="form-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-rulers"></i></span> Physical Details</h5>
+        <div class="row g-3">
+          <div class="col-md-3"><label class="form-label">Color</label>{{ form.color }}</div>
+          <div class="col-md-3"><label class="form-label">Material</label>{{ form.material }}</div>
+          <div class="col-md-3"><label class="form-label">Finish</label>{{ form.finish }}</div>
+          <div class="col-md-3"><label class="form-label">Size</label>{{ form.size }}</div>
+          <div class="col-md-2"><label class="form-label">Length (mm)</label>{{ form.length }}</div>
+          <div class="col-md-2"><label class="form-label">Width (mm)</label>{{ form.width }}</div>
+          <div class="col-md-2"><label class="form-label">Height (mm)</label>{{ form.height }}</div>
+          <div class="col-md-2"><label class="form-label">Diameter (mm)</label>{{ form.diameter }}</div>
+          <div class="col-md-2"><label class="form-label">Thickness (mm)</label>{{ form.thickness }}</div>
+          <div class="col-md-2"><label class="form-label">Weight</label>{{ form.weight }}</div>
+          <div class="col-md-3">
+            <label class="form-label">Unit of Measurement <span class="text-danger">*</span></label>
+            {{ form.unit_of_measurement }}
+            {% for e in form.unit_of_measurement.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
+          <div class="col-md-5"><label class="form-label">Packaging Type</label>{{ form.packaging_type }}</div>
+          <div class="col-md-4"><label class="form-label">Quantity per Package</label>{{ form.quantity_per_package }}</div>
         </div>
+      </section>
 
-        <!-- Compatibility -->
-        <div class="tab-pane fade" id="tab-compat">
-          <p class="text-muted small">List each vehicle this part is compatible with. Leave a row blank to skip it.</p>
-          {{ compat_formset.management_form }}
-          <div class="table-responsive">
-            <table class="table table-bordered align-middle">
-              <thead>
-                <tr>
-                  <th>Vehicle Type</th><th>Brand</th><th>Model</th><th>Year From</th><th>Year To</th>
-                  <th>Engine Code</th><th>Fuel</th><th>Transmission</th><th>Drive</th><th>Remove</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for cform in compat_formset %}
-                <tr>
-                  <td>{{ cform.id }}{{ cform.vehicle_type }}</td>
-                  <td>{{ cform.vehicle_brand }}</td>
-                  <td>{{ cform.vehicle_model }}</td>
-                  <td>{{ cform.year_from }}</td>
-                  <td>{{ cform.year_to }}</td>
-                  <td>{{ cform.engine_code }}</td>
-                  <td>{{ cform.fuel_type }}</td>
-                  <td>{{ cform.transmission_type }}</td>
-                  <td>{{ cform.drive_type }}</td>
-                  <td class="text-center">{% if cform.instance.pk %}{{ cform.DELETE }}{% endif %}</td>
-                </tr>
-                {% for field in cform %}{% for e in field.errors %}
-                <tr><td colspan="10" class="text-danger small">{{ field.label }}: {{ e }}</td></tr>
-                {% endfor %}{% endfor %}
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
+      <!-- Specifications -->
+      <section class="form-section">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-gray rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-list-check"></i></span> Specifications <span class="text-muted fw-normal small">(optional)</span></h5>
+        <p class="text-muted small">Add category-specific specifications (thread size, voltage, viscosity grade, etc.). Pick an attribute and enter its value; leave rows blank to skip them.</p>
+        {{ attr_formset.management_form }}
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mb-0">
+            <thead><tr><th style="width: 40%">Attribute</th><th>Value</th><th style="width: 10%">Remove</th></tr></thead>
+            <tbody>
+              {% for aform in attr_formset %}
+              <tr>
+                <td>{{ aform.id }}{{ aform.attribute }}
+                  {% for e in aform.attribute.errors %}<div class="field-error text-danger small">{{ e }}</div>{% endfor %}
+                </td>
+                <td>{{ aform.value }}
+                  {% for e in aform.value.errors %}<div class="field-error text-danger small">{{ e }}</div>{% endfor %}
+                </td>
+                <td class="text-center">{% if aform.instance.pk %}{{ aform.DELETE }}{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
+      </section>
 
-        <!-- Specifications -->
-        <div class="tab-pane fade" id="tab-specs">
-          <p class="text-muted small">Add category-specific specifications (thread size, voltage, viscosity grade, etc.). Pick an attribute and enter its value.</p>
-          {{ attr_formset.management_form }}
-          <div class="table-responsive">
-            <table class="table table-bordered align-middle">
-              <thead><tr><th style="width: 40%">Attribute</th><th>Value</th><th style="width: 10%">Remove</th></tr></thead>
-              <tbody>
-                {% for aform in attr_formset %}
-                <tr>
-                  <td>{{ aform.id }}{{ aform.attribute }}
-                    {% for e in aform.attribute.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                  </td>
-                  <td>{{ aform.value }}
-                    {% for e in aform.value.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                  </td>
-                  <td class="text-center">{% if aform.instance.pk %}{{ aform.DELETE }}{% endif %}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Pricing -->
-        <div class="tab-pane fade" id="tab-pricing">
-          <div class="row g-3">
-            <div class="col-md-3">
-              <label class="form-label">Cost Price <span class="text-danger">*</span></label>
-              {{ form.cost_price }}
-              {% for e in form.cost_price.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-3"><label class="form-label">Wholesale Price</label>{{ form.wholesale_price }}</div>
-            <div class="col-md-3"><label class="form-label">Retail Price</label>{{ form.retail_price }}</div>
-            <div class="col-md-3"><label class="form-label">Suggested Retail Price</label>{{ form.suggested_retail_price }}</div>
-            <div class="col-md-3">
-              <label class="form-label">Selling Price <span class="text-danger">*</span></label>
-              {{ form.selling_price }}
-              {% for e in form.selling_price.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-3"><label class="form-label">Discounted Price</label>{{ form.discounted_price }}</div>
-            <div class="col-md-3">
-              <label class="form-label">Minimum Selling Price</label>
-              {{ form.minimum_selling_price }}
-              {% for e in form.minimum_selling_price.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-            <div class="col-md-3">
-              <label class="form-label">Reorder Level <span class="text-danger">*</span></label>
-              {{ form.reorder_level }}
-              {% for e in form.reorder_level.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
-            </div>
-          </div>
-        </div>
-
-      </div>
     </div>
   </div>
 
@@ -265,42 +255,36 @@
   </div>
 </form>
 
-{% if is_edit and product %}
-<div class="card mt-4">
-  <div class="card-body">
-    <h5 class="card-title">Images</h5>
-    <p class="text-muted small">Manage product images from the <a href="{% url 'inventory:product_detail' product.pk %}">product detail page</a>.</p>
-  </div>
-</div>
-{% endif %}
-
 {% endblock %}
 
 {% block extra_js %}
 <script>
+  // Live preview for each image slot as soon as a file is chosen.
+  document.querySelectorAll('#images-section input[type="file"]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      const box = input.closest('.image-slot');
+      const preview = box.querySelector('.slot-preview');
+      const placeholder = box.querySelector('.slot-placeholder');
+      const file = input.files && input.files[0];
+      if (!file) return;
+      preview.src = URL.createObjectURL(file);
+      preview.classList.remove('d-none');
+      placeholder.classList.add('d-none');
+      const remove = box.querySelector('input[type="checkbox"]');
+      if (remove) remove.checked = false;
+    });
+  });
+
   document.getElementById('saveAnywayBtn')?.addEventListener('click', function () {
     document.getElementById('confirmDuplicateInput').value = '1';
     document.getElementById('product-form').submit();
   });
 
-  // Validation errors can land on a tab that isn't currently open — Bootstrap
-  // hides inactive tab-panes, so a field error there is invisible unless the
-  // user happens to click through every tab. Mark any tab with an error and
-  // jump straight to the first one so nothing gets missed.
+  // After a failed save, scroll to the first field with an error.
   document.addEventListener('DOMContentLoaded', function () {
-    let firstErrorTabButton = null;
-    document.querySelectorAll('#product-form .tab-pane').forEach(function (pane) {
-      const hasError = pane.querySelector('.text-danger, .is-invalid');
-      if (!hasError) return;
-      const tabButton = document.querySelector('[data-bs-target="#' + pane.id + '"]');
-      if (!tabButton) return;
-      tabButton.classList.add('has-error');
-      if (!firstErrorTabButton) {
-        firstErrorTabButton = tabButton;
-      }
-    });
-    if (firstErrorTabButton && !firstErrorTabButton.classList.contains('active')) {
-      new bootstrap.Tab(firstErrorTabButton).show();
+    const firstError = document.querySelector('#product-form .field-error');
+    if (firstError) {
+      firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   });
 </script>

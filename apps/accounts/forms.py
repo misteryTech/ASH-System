@@ -148,3 +148,17 @@ class UserPasswordChangeForm(PasswordChangeForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({"class": INPUT_CLASS})
+
+
+class PasswordResetRequestForm(forms.Form):
+    identifier = forms.CharField(
+        label="Username or Email",
+        max_length=254,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Enter your username or email", "autofocus": True}),
+    )
+    message = forms.CharField(
+        label="Message to the Administrator (optional)",
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"class": INPUT_CLASS, "rows": 3, "placeholder": "e.g. I forgot my password after my leave."}),
+    )

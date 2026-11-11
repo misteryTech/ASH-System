@@ -4,38 +4,60 @@ from datetime import date
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.core.exceptions import ValidationError
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.http import HttpResponse
 from django.utils.dateparse import parse_date
 
 from apps.accounts.models import User
+from apps.notifications import services as notify
 
 from .forms import (
     BrandForm,
     CategoryForm,
     ManufacturerForm,
     ProductAttributeValueFormSet,
-    ProductCompatibilityFormSet,
     ProductForm,
     ProductImageForm,
+    ProductImagesForm,
     StockAddForm,
     SupplierForm,
 )
-from .models import Brand, Category, InventoryActivityLog, Manufacturer, Product, ProductImage, Supplier
-from .permissions import inventory_log_view_required, inventory_manage_required, inventory_view_required
+from .models import (
+    MAX_PRODUCT_IMAGES,
+    Brand,
+    Category,
+    InventoryActivityLog,
+    Manufacturer,
+    Product,
+    ProductImage,
+    StockBatch,
+    Supplier,
+)
+from .permissions import (
+    incoming_stock_view_required,
+    inventory_log_view_required,
+    inventory_manage_required,
+    inventory_view_required,
+)
 from .reporting import format_period_label, get_quick_range, month_range
 from .services import (
     PRICE_FIELDS,
-    add_stock,
     find_possible_duplicates,
+    get_image_slots,
     record_activity,
     record_product_field_changes,
+    save_product_images,
     save_product_with_price_history,
     snapshot_product_fields,
 )
-from .utils import barcode_value_for, generate_barcode_png
+from .stock_fifo import FIFO_ORDER, receive_stock
+from .cost_monitor import cost_monitor_counts, cost_monitor_rows, inventory_value, stock_cost_summary
+from .permissions import cost_monitor_view_required
+from .utils import Label, barcode_value_for, generate_barcode_png
 
 # ---------- Lookup CRUD helpers (Category / Brand / Manufacturer / Supplier) ----------
 # Shared logic for the four simple lookup tables so each concrete view below
@@ -191,15 +213,20 @@ def product_list(request):
 def product_create(request):
     if request.method != "POST":
         form = ProductForm()
-        compat_formset = ProductCompatibilityFormSet(prefix="compat")
         attr_formset = ProductAttributeValueFormSet(prefix="attr")
         return render(
             request,
             "inventory/product_form.html",
-            {"form": form, "compat_formset": compat_formset, "attr_formset": attr_formset, "is_edit": False},
+            {
+                "form": form,
+                "attr_formset": attr_formset,
+                "images_form": ProductImagesForm(prefix="img"),
+                "is_edit": False,
+            },
         )
 
     form = ProductForm(request.POST)
+    images_form = ProductImagesForm(request.POST, request.FILES, prefix="img")
     product = None
     possible_duplicates = None
 
@@ -211,23 +238,22 @@ def product_create(request):
                 possible_duplicates = duplicates
 
     formset_instance = product if (product is not None and possible_duplicates is None) else Product()
-    compat_formset = ProductCompatibilityFormSet(request.POST, instance=formset_instance, prefix="compat")
     attr_formset = ProductAttributeValueFormSet(request.POST, instance=formset_instance, prefix="attr")
 
     if product is not None and possible_duplicates is None:
-        if compat_formset.is_valid() and attr_formset.is_valid():
+        if attr_formset.is_valid() and images_form.is_valid():
             with transaction.atomic():
                 save_product_with_price_history(product, request.user)
-                compat_formset.instance = product
-                compat_formset.save()
                 attr_formset.instance = product
                 attr_formset.save()
+                save_product_images(product, images_form)
                 record_activity(
                     user=request.user,
                     action=InventoryActivityLog.Action.PRODUCT_CREATED,
                     product=product,
                     request=request,
                 )
+                notify.product_created(product, request.user)
             messages.success(request, f"Product '{product.name}' created successfully.")
             return redirect("inventory:product_detail", pk=product.pk)
         messages.error(request, "Please correct the errors below.")
@@ -239,8 +265,8 @@ def product_create(request):
         "inventory/product_form.html",
         {
             "form": form,
-            "compat_formset": compat_formset,
             "attr_formset": attr_formset,
+            "images_form": images_form,
             "possible_duplicates": possible_duplicates,
             "is_edit": False,
         },
@@ -253,15 +279,14 @@ def product_edit(request, pk):
 
     if request.method != "POST":
         form = ProductForm(instance=product)
-        compat_formset = ProductCompatibilityFormSet(instance=product, prefix="compat")
         attr_formset = ProductAttributeValueFormSet(instance=product, prefix="attr")
         return render(
             request,
             "inventory/product_form.html",
             {
                 "form": form,
-                "compat_formset": compat_formset,
                 "attr_formset": attr_formset,
+                "images_form": ProductImagesForm(prefix="img", current_images=get_image_slots(product)),
                 "is_edit": True,
                 "product": product,
             },
@@ -270,23 +295,24 @@ def product_edit(request, pk):
     price_snapshot = Product.objects.filter(pk=product.pk).values(*PRICE_FIELDS).first()
     field_snapshot = snapshot_product_fields(product)
     form = ProductForm(request.POST, instance=product)
+    images_form = ProductImagesForm(
+        request.POST, request.FILES, prefix="img", current_images=get_image_slots(product)
+    )
 
     if form.is_valid():
         updated_product = form.save(commit=False)
-        compat_formset = ProductCompatibilityFormSet(request.POST, instance=updated_product, prefix="compat")
         attr_formset = ProductAttributeValueFormSet(request.POST, instance=updated_product, prefix="attr")
 
-        if compat_formset.is_valid() and attr_formset.is_valid():
+        if attr_formset.is_valid() and images_form.is_valid():
             with transaction.atomic():
                 save_product_with_price_history(updated_product, request.user, price_snapshot_before=price_snapshot)
-                compat_formset.save()
                 attr_formset.save()
+                save_product_images(updated_product, images_form)
                 record_product_field_changes(updated_product, field_snapshot, request.user, request=request)
             messages.success(request, f"Product '{updated_product.name}' updated successfully.")
             return redirect("inventory:product_detail", pk=updated_product.pk)
         messages.error(request, "Please correct the errors below.")
     else:
-        compat_formset = ProductCompatibilityFormSet(request.POST, instance=product, prefix="compat")
         attr_formset = ProductAttributeValueFormSet(request.POST, instance=product, prefix="attr")
         messages.error(request, "Please correct the errors below.")
 
@@ -295,8 +321,8 @@ def product_edit(request, pk):
         "inventory/product_form.html",
         {
             "form": form,
-            "compat_formset": compat_formset,
             "attr_formset": attr_formset,
+            "images_form": images_form,
             "is_edit": True,
             "product": product,
         },
@@ -308,7 +334,6 @@ def product_detail(request, pk):
     product = get_object_or_404(
         Product.objects.select_related("category", "brand", "manufacturer").prefetch_related(
             "images",
-            "compatibilities",
             "attribute_values__attribute",
             "supplier_links__supplier",
             "price_history__changed_by",
@@ -319,34 +344,60 @@ def product_detail(request, pk):
         action__in=[InventoryActivityLog.Action.STOCK_ADDED, InventoryActivityLog.Action.STOCK_RECEIVED]
     ).annotate(effective_date=Coalesce("activity_date", TruncDate("created_at"))).order_by("-effective_date", "-created_at")[:20]
 
+    batches = list(product.batches.select_related("supplier", "product").order_by(*FIFO_ORDER))
+    latest_batch = max(batches, key=lambda b: (b.created_at, b.id), default=None)
+
+    # Just received? Offer to print that batch's labels right away.
+    just_received = None
+    received_id = request.GET.get("received", "")
+    if received_id.isdigit():
+        just_received = next((b for b in batches if b.pk == int(received_id)), None)
+
     context = {
         "product": product,
         "image_form": ProductImageForm(),
-        "stock_add_form": StockAddForm(initial={"date_added": date.today()}),
+        "max_images": MAX_PRODUCT_IMAGES,
+        "stock_add_form": StockAddForm(initial={"date_received": date.today(), "unit_cost": product.cost_price}),
         "stock_history": stock_history,
+        "batches": batches,
+        "cost_summary": stock_cost_summary(product),
+        "previous_delivery_cost": latest_batch.unit_cost if latest_batch else None,
+        "just_received": just_received,
     }
     return render(request, "inventory/product_detail.html", context)
 
 
 @inventory_manage_required
 def product_add_stock(request, pk):
+    """Receive Stock (kept at the old Add Stock URL): creates one FIFO batch."""
     product = get_object_or_404(Product, pk=pk)
     if request.method == "POST":
-        form = StockAddForm(request.POST)
+        form = StockAddForm(request.POST, product=product)
         if form.is_valid():
-            add_stock(
-                product=product,
-                quantity=form.cleaned_data["quantity"],
-                date_added=form.cleaned_data["date_added"],
-                user=request.user,
-                remarks=form.cleaned_data["remarks"],
-                request=request,
-            )
-            messages.success(
-                request,
-                f"Added {form.cleaned_data['quantity']} unit(s) to '{product.name}' "
-                f"(dated {form.cleaned_data['date_added']:%B %d, %Y}).",
-            )
+            data = form.cleaned_data
+            try:
+                batch = receive_stock(
+                    product=product,
+                    quantity=data["quantity"],
+                    unit_cost=data["unit_cost"],
+                    date_received=data["date_received"],
+                    supplier=data["supplier"],
+                    invoice_number=data["invoice_number"],
+                    expiry_date=data["expiry_date"],
+                    remarks=data["remarks"],
+                    user=request.user,
+                    request=request,
+                )
+            except ValidationError as exc:
+                for error in exc.messages:
+                    messages.error(request, error)
+            else:
+                messages.success(
+                    request,
+                    f"Received {batch.quantity_received} unit(s) of '{product.name}' as batch "
+                    f"{batch.batch_number} (dated {batch.date_received:%B %d, %Y}).",
+                )
+                return redirect(f"{reverse('inventory:product_detail', args=[pk])}?received={batch.pk}")
         else:
             for field, errors in form.errors.items():
                 for error in errors:
@@ -359,7 +410,13 @@ def product_image_upload(request, pk):
     product = get_object_or_404(Product, pk=pk)
     if request.method == "POST":
         form = ProductImageForm(request.POST, request.FILES)
-        if form.is_valid():
+        if product.images.count() >= MAX_PRODUCT_IMAGES:
+            messages.error(
+                request,
+                f"A product can have at most {MAX_PRODUCT_IMAGES} images (1 main + "
+                f"{MAX_PRODUCT_IMAGES - 1} optional). Delete one before uploading another.",
+            )
+        elif form.is_valid():
             is_first = not product.images.exists()
             image = ProductImage.objects.create(
                 product=product,
@@ -428,7 +485,7 @@ def product_barcode_print(request, pk):
         remarks=f"Printed {quantity} label(s).",
         request=request,
     )
-    return render(request, "inventory/barcode_print.html", {"labels": [product] * quantity})
+    return render(request, "inventory/barcode_print.html", {"labels": [Label(product)] * quantity})
 
 
 @inventory_view_required
@@ -458,7 +515,7 @@ def barcode_bulk_print(request):
         if qty > 0:
             product = Product.objects.filter(pk=pk).first()
             if product:
-                labels.extend([product] * qty)
+                labels.extend([Label(product)] * qty)
                 printed_counts.append((product, qty))
 
     if not labels:
@@ -613,3 +670,183 @@ def activity_log_list(request):
         "results_count": stats["total_activities"],
     }
     return render(request, "inventory/activity_log_list.html", context)
+
+
+# ---------- Incoming Stock Log (FIFO batches) ----------
+
+INCOMING_QUICK_PERIODS = {"today", "this_week", "this_month"}
+BATCH_TOTAL_COST = ExpressionWrapper(
+    F("quantity_received") * F("unit_cost"), output_field=DecimalField(max_digits=18, decimal_places=2)
+)
+
+
+@incoming_stock_view_required
+def stock_incoming_list(request):
+    batches = StockBatch.objects.select_related("product", "supplier", "received_by")
+
+    query = request.GET.get("q", "").strip()
+    supplier_id = request.GET.get("supplier", "").strip()
+    status = request.GET.get("status", "").strip()
+    quick = request.GET.get("quick", "").strip()
+    date_from_raw = request.GET.get("date_from", "").strip()
+    date_to_raw = request.GET.get("date_to", "").strip()
+
+    if quick in INCOMING_QUICK_PERIODS:
+        date_from, date_to = get_quick_range(quick)
+    else:
+        quick = ""
+        date_from = parse_date(date_from_raw) if date_from_raw else None
+        date_to = parse_date(date_to_raw) if date_to_raw else None
+
+    if query:
+        batches = batches.filter(
+            Q(product__name__icontains=query)
+            | Q(product__sku__icontains=query)
+            | Q(batch_number__icontains=query)
+            | Q(invoice_number__icontains=query)
+        )
+    if supplier_id:
+        batches = batches.filter(supplier_id=supplier_id)
+    if status == "open":
+        batches = batches.filter(quantity_remaining__gt=0)
+    elif status == "depleted":
+        batches = batches.filter(quantity_remaining=0)
+    else:
+        status = ""
+    if date_from:
+        batches = batches.filter(date_received__gte=date_from)
+    if date_to:
+        batches = batches.filter(date_received__lte=date_to)
+
+    stats = batches.aggregate(
+        batch_count=Count("id"),
+        units_received=Coalesce(Sum("quantity_received"), 0),
+        total_cost=Sum(BATCH_TOTAL_COST),
+        open_batches=Count("id", filter=Q(quantity_remaining__gt=0)),
+    )
+
+    batches = batches.order_by("-date_received", "-created_at", "-id")
+    page_obj = Paginator(batches, 25).get_page(request.GET.get("page"))
+
+    context = {
+        "page_obj": page_obj,
+        "stats": stats,
+        "suppliers": Supplier.objects.order_by("name"),
+        "query": query,
+        "selected_supplier": supplier_id,
+        "selected_status": status,
+        "selected_quick": quick,
+        "date_from": date_from_raw if not quick else "",
+        "date_to": date_to_raw if not quick else "",
+        "period_label": format_period_label(date_from, date_to),
+    }
+    return render(request, "inventory/stock_incoming_list.html", context)
+
+
+@incoming_stock_view_required
+def stock_batch_detail(request, pk):
+    batch = get_object_or_404(StockBatch.objects.select_related("product", "supplier", "received_by"), pk=pk)
+    consumptions = batch.consumptions.select_related("created_by").order_by("-created_at", "-id")
+    return render(
+        request,
+        "inventory/stock_batch_detail.html",
+        {"batch": batch, "consumptions": consumptions},
+    )
+
+
+# ---------- Per-batch labels ----------
+
+
+def _log_batch_label_print(request, batch, qty, bulk=False):
+    """Reuse the existing print log, linked to the batch."""
+    record_activity(
+        user=request.user,
+        action=InventoryActivityLog.Action.BARCODE_PRINTED,
+        product=batch.product,
+        quantity_changed=qty,
+        reference_type="BATCH",
+        reference_id=batch.batch_number,
+        remarks=(
+            f"Printed {qty} label(s) for batch {batch.batch_number} "
+            f"(cost code {batch.cost_code}){' (bulk print)' if bulk else ''}."
+        ),
+        request=request,
+    )
+
+
+@incoming_stock_view_required
+def stock_batch_labels_print(request, pk):
+    batch = get_object_or_404(StockBatch.objects.select_related("product", "product__brand"), pk=pk)
+    try:
+        quantity = max(1, min(int(request.GET.get("qty", "1")), 200))
+    except ValueError:
+        quantity = 1
+    _log_batch_label_print(request, batch, quantity)
+    return render(request, "inventory/barcode_print.html", {"labels": [Label(batch.product, batch)] * quantity})
+
+
+@incoming_stock_view_required
+def stock_batch_labels_bulk_print(request):
+    if request.method != "POST":
+        return redirect("inventory:stock_incoming_list")
+
+    wanted = {}
+    for key, value in request.POST.items():
+        if not key.startswith("qty_") or not value.strip():
+            continue
+        try:
+            pk, qty = int(key.removeprefix("qty_")), max(0, min(int(value), 200))
+        except ValueError:
+            continue
+        if qty > 0:
+            wanted[pk] = qty
+
+    batches = StockBatch.objects.select_related("product", "product__brand").filter(pk__in=wanted)
+    labels = []
+    for batch in sorted(batches, key=lambda b: (b.date_received, b.created_at, b.id)):
+        labels.extend([Label(batch.product, batch)] * wanted[batch.pk])
+        _log_batch_label_print(request, batch, wanted[batch.pk], bulk=True)
+
+    if not labels:
+        messages.error(request, "Enter a label quantity for at least one batch.")
+        return redirect("inventory:stock_incoming_list")
+    return render(request, "inventory/barcode_print.html", {"labels": labels})
+
+
+# ---------- Cost Monitor (Administrator / Owner) ----------
+
+COST_MONITOR_VIEWS = {
+    "": ("Needs Attention", lambda r: r["change"] in ("HIGHER", "LOWER") or r["low_margin"]),
+    "up": ("Cost Went Up", lambda r: r["change"] == "HIGHER"),
+    "down": ("Cost Went Down", lambda r: r["change"] == "LOWER"),
+    "low_margin": ("Low Margin", lambda r: r["low_margin"]),
+    "all": ("All Products", lambda r: True),
+}
+
+
+@cost_monitor_view_required
+def cost_monitor(request):
+    from .cost_monitor import low_margin_threshold
+
+    show = request.GET.get("show", "")
+    if show not in COST_MONITOR_VIEWS:
+        show = ""
+    query = request.GET.get("q", "").strip().lower()
+
+    all_rows = cost_monitor_rows()
+    label, keep = COST_MONITOR_VIEWS[show]
+    rows = [r for r in all_rows if keep(r)]
+    if query:
+        rows = [r for r in rows if query in r["product"].name.lower() or query in r["product"].sku.lower()]
+
+    context = {
+        "rows": rows,
+        "counts": cost_monitor_counts(all_rows),
+        "inventory_value": inventory_value(),
+        "show": show,
+        "show_label": label,
+        "views": [(key, name) for key, (name, _) in COST_MONITOR_VIEWS.items()],
+        "query": request.GET.get("q", "").strip(),
+        "threshold": low_margin_threshold(),
+    }
+    return render(request, "inventory/cost_monitor.html", context)

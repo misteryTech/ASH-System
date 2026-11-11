@@ -2,7 +2,16 @@ import re
 
 from django.db import transaction
 
-from .models import Brand, Category, InventoryActivityLog, Manufacturer, Product, ProductPriceHistory
+from .models import (
+    OPTIONAL_PRODUCT_IMAGES,
+    Brand,
+    Category,
+    InventoryActivityLog,
+    Manufacturer,
+    Product,
+    ProductImage,
+    ProductPriceHistory,
+)
 from .utils import barcode_value_for
 from .validators import normalize_name
 
@@ -166,38 +175,60 @@ def record_activity(
     )
 
 
-def add_stock(*, product, quantity, date_added, user, remarks="", request=None):
-    """Add `quantity` units to product.quantity_on_hand and record a dated,
-    logged STOCK_ADDED activity row — the only sanctioned way to increase
-    stock (spec: no silent inventory quantity changes). Atomic: if anything
-    fails, neither the quantity change nor the log row is committed."""
-    if quantity <= 0:
-        raise ValueError("Quantity to add must be greater than zero.")
+def get_image_slots(product):
+    """Map a product's images onto the fixed form slots.
+
+    "main" is the primary image; "optional_1".."optional_N" are the remaining
+    images in display order. Returns {slot_name: ProductImage or None}.
+    """
+    slots = {"main": None}
+    slots.update({f"optional_{i}": None for i in range(1, OPTIONAL_PRODUCT_IMAGES + 1)})
+    if product is None or product.pk is None:
+        return slots
+
+    images = list(product.images.all())
+    main = next((img for img in images if img.is_primary), images[0] if images else None)
+    slots["main"] = main
+    others = [img for img in images if img is not main]
+    for i, img in enumerate(others[:OPTIONAL_PRODUCT_IMAGES], start=1):
+        slots[f"optional_{i}"] = img
+    return slots
+
+
+def save_product_images(product, images_form):
+    """Apply a valid ProductImagesForm to `product`: replace, add or remove the
+    image in each slot, then make sure the product still has a primary image."""
+    current = get_image_slots(product)
+    data = images_form.cleaned_data
 
     with transaction.atomic():
-        # Row-lock the product for the duration of the update so two
-        # concurrent "add stock" submissions can't both read the same
-        # before-quantity and silently drop one of the additions.
-        locked_product = Product.objects.select_for_update().get(pk=product.pk)
-        quantity_before = locked_product.quantity_on_hand
-        quantity_after = quantity_before + quantity
-        locked_product.quantity_on_hand = quantity_after
-        locked_product.save(update_fields=["quantity_on_hand", "updated_at"])
+        for sort_order, slot in enumerate(images_form.SLOT_NAMES):
+            upload = data.get(f"{slot}_image")
+            existing = current.get(slot)
+            if upload:
+                if existing:
+                    existing.image = upload
+                    existing.save(update_fields=["image"])
+                else:
+                    ProductImage.objects.create(
+                        product=product, image=upload, is_primary=(slot == "main"), sort_order=sort_order
+                    )
+            elif data.get(f"{slot}_remove") and existing:
+                existing.delete()
 
-        record_activity(
-            user=user,
-            action=InventoryActivityLog.Action.STOCK_ADDED,
-            product=locked_product,
-            quantity_before=quantity_before,
-            quantity_changed=quantity,
-            quantity_after=quantity_after,
-            remarks=remarks,
-            activity_date=date_added,
-            request=request,
-        )
+        main = product.images.filter(is_primary=True).first()
+        if main is None:
+            # Main image was removed (or never set): promote the first remaining image.
+            main = product.images.first()
+            if main:
+                main.is_primary = True
+                main.save(update_fields=["is_primary"])
+        if main:
+            product.images.exclude(pk=main.pk).filter(is_primary=True).update(is_primary=False)
 
-    product.quantity_on_hand = quantity_after
-    return product
+
+# Stock quantities are changed only by stock_fifo.py (receive_stock /
+# consume_stock_fifo / consume_from_batch), which replaced add_stock().
 
 
 def snapshot_product_fields(product):
@@ -254,4 +285,8 @@ def record_product_field_changes(product, before, user, request=None):
                 request=request,
             )
         )
+        if action == InventoryActivityLog.Action.PRODUCT_DEACTIVATED:
+            from apps.notifications.services import product_deactivated
+
+            product_deactivated(product, user)
     return created

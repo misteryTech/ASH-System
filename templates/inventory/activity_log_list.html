@@ -28,51 +28,81 @@
 
 <!-- Summary Cards -->
 <div class="row">
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Total Activities</h6>
-        <h4 class="mb-0">{{ stats.total_activities }}</h4>
+        <h5 class="card-title">Total Activities</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-blue rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-activity"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.total_activities }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Products Added</h6>
-        <h4 class="mb-0">{{ stats.products_added }}</h4>
+        <h5 class="card-title">Products Added</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-green rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-plus-circle"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.products_added }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Products Updated</h6>
-        <h4 class="mb-0">{{ stats.products_updated }}</h4>
+        <h5 class="card-title">Products Updated</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-purple rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-pencil-square"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.products_updated }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Stock Received</h6>
-        <h4 class="mb-0">{{ stats.stock_received }}</h4>
+        <h5 class="card-title">Stock Received</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-teal rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-box-arrow-in-down"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.stock_received }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Stock Adjustments</h6>
-        <h4 class="mb-0">{{ stats.stock_adjustments }}</h4>
+        <h5 class="card-title">Stock Adjustments</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-orange rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-sliders"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.stock_adjustments }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+  <div class="col-xxl-2 col-md-4 d-flex">
+    <div class="card info-card flex-fill">
       <div class="card-body">
-        <h6 class="card-title">Shipments Received</h6>
-        <h4 class="mb-0">{{ stats.shipments_received }}</h4>
+        <h5 class="card-title">Shipments Received</h5>
+        <div class="d-flex align-items-center">
+          <div class="card-icon icon-gray rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-truck"></i>
+          </div>
+          <div class="ps-3"><h6>{{ stats.shipments_received }}</h6></div>
+        </div>
       </div>
     </div>
   </div>
@@ -80,7 +110,7 @@
 
 <!-- Quick Filter Buttons -->
 <div class="card">
-  <div class="card-body">
+  <div class="card-body pt-3">
     <div class="d-flex flex-wrap gap-2 mb-3">
       <a href="?quick=today" class="btn btn-sm {% if period_mode == 'today' %}btn-primary{% else %}btn-outline-primary{% endif %}">Today</a>
       <a href="?quick=yesterday" class="btn btn-sm {% if period_mode == 'yesterday' %}btn-primary{% else %}btn-outline-primary{% endif %}">Yesterday</a>
@@ -93,15 +123,16 @@
     </div>
 
     <form method="get" class="row g-2 align-items-end">
-      <div class="col-md-2">
+      <!-- Row 1: six equal filters (12 columns) -->
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Custom Date From</label>
         <input type="date" name="date_from" class="form-control form-control-sm" value="{{ date_from }}">
       </div>
-      <div class="col-md-2">
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Custom Date To</label>
         <input type="date" name="date_to" class="form-control form-control-sm" value="{{ date_to }}">
       </div>
-      <div class="col-md-2">
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Month</label>
         <select name="month" class="form-select form-select-sm">
           <option value="">—</option>
@@ -110,7 +141,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-1">
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Year</label>
         <select name="year" class="form-select form-select-sm">
           <option value="">—</option>
@@ -119,7 +150,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Inventory In-Charge</label>
         <select name="user" class="form-select form-select-sm">
           <option value="">All Inventory Users</option>
@@ -128,7 +159,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-lg-2 col-md-4 col-sm-6">
         <label class="form-label small mb-1">Action</label>
         <select name="action" class="form-select form-select-sm">
           <option value="">All Actions</option>
@@ -137,13 +168,14 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <!-- Row 2: search fills the space, buttons sit on the same line, same height -->
+      <div class="col">
         <label class="form-label small mb-1">Product (name, SKU, barcode, part/OEM #)</label>
         <input type="text" name="q" class="form-control form-control-sm" value="{{ query }}" placeholder="Search product...">
       </div>
-      <div class="col-md-2 d-flex gap-2">
-        <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i> Apply Filters</button>
-        <a href="{% url 'inventory:activity_log_list' %}" class="btn btn-sm btn-outline-secondary w-100">Reset</a>
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-sm btn-primary text-nowrap px-3"><i class="bi bi-funnel me-1"></i>Apply Filters</button>
+        <a href="{% url 'inventory:activity_log_list' %}" class="btn btn-sm btn-outline-secondary text-nowrap px-3"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
       </div>
     </form>
   </div>
@@ -211,8 +243,8 @@
               <br><span class="text-muted small">{{ log.created_at|date:"g:i A" }}</span>
               {% endif %}
             </td>
-            <td>{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
-            <td><span class="badge bg-primary">{{ log.get_action_display }}</span></td>
+            <td class="text-nowrap">{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
+            <td class="text-nowrap"><span class="badge bg-primary">{{ log.get_action_display }}</span></td>
             <td>
               {% if log.product %}
               <a href="{% url 'inventory:product_detail' log.product.pk %}">{{ log.product_name_snapshot }}</a>
@@ -220,15 +252,15 @@
               {{ log.product_name_snapshot|default:"—" }}
               {% endif %}
             </td>
-            <td><code>{{ log.sku_snapshot|default:"—" }}</code></td>
-            <td>{{ log.barcode_snapshot|default:"—" }}</td>
-            <td class="text-end">
+            <td class="text-nowrap"><code>{{ log.sku_snapshot|default:"—" }}</code></td>
+            <td class="text-nowrap">{{ log.barcode_snapshot|default:"—" }}</td>
+            <td class="text-end text-nowrap">
               {% if log.quantity_changed is not None %}
               {% if log.quantity_changed > 0 %}<span class="text-success">+{{ log.quantity_changed }}</span>
               {% else %}<span class="text-danger">{{ log.quantity_changed }}</span>{% endif %}
               {% else %}—{% endif %}
             </td>
-            <td class="small">
+            <td class="small" style="min-width: 260px;">
               {% if log.field_name %}
               <strong>{{ log.field_name }}</strong>: {{ log.previous_value|default:"—" }} → {{ log.new_value|default:"—" }}
               {% elif log.remarks %}

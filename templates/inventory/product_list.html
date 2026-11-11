@@ -9,15 +9,18 @@
   <div class="card-body">
 
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-      <h5 class="card-title mb-0">Products ({{ products.count }})</h5>
+      <h5 class="card-title mb-0 d-flex align-items-center gap-2">
+        <span class="card-icon card-icon-sm icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-box-seam"></i></span>
+        Products <span>| {{ products.count }} item{{ products.count|pluralize }}</span>
+      </h5>
       <div class="d-flex gap-2 flex-wrap">
-        <a href="{% url 'inventory:category_list' %}" class="btn btn-outline-secondary"><i class="bi bi-tags"></i> Categories</a>
-        <a href="{% url 'inventory:brand_list' %}" class="btn btn-outline-secondary"><i class="bi bi-award"></i> Brands</a>
-        <a href="{% url 'inventory:manufacturer_list' %}" class="btn btn-outline-secondary"><i class="bi bi-building"></i> Manufacturers</a>
-        <a href="{% url 'inventory:supplier_list' %}" class="btn btn-outline-secondary"><i class="bi bi-truck"></i> Suppliers</a>
-        <a href="{% url 'inventory:barcode_bulk_select' %}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan"></i> Bulk Print</a>
+        <a href="{% url 'inventory:category_list' %}" class="btn btn-outline-secondary"><i class="bi bi-tags me-1"></i> Categories</a>
+        <a href="{% url 'inventory:brand_list' %}" class="btn btn-outline-secondary"><i class="bi bi-award me-1"></i> Brands</a>
+        <a href="{% url 'inventory:manufacturer_list' %}" class="btn btn-outline-secondary"><i class="bi bi-building me-1"></i> Manufacturers</a>
+        <a href="{% url 'inventory:supplier_list' %}" class="btn btn-outline-secondary"><i class="bi bi-truck me-1"></i> Suppliers</a>
+        <a href="{% url 'inventory:barcode_bulk_select' %}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan me-1"></i> Bulk Print</a>
         {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
-        <a href="{% url 'inventory:product_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add Product</a>
+        <a href="{% url 'inventory:product_create' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Add Product</a>
         {% endif %}
       </div>
     </div>
@@ -42,7 +45,7 @@
         </select>
       </div>
       <div class="col-md-2">
-        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-search"></i> Filter</button>
+        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel me-1"></i> Filter</button>
       </div>
     </form>
 
@@ -70,18 +73,18 @@
             <td class="text-end">
               {{ product.quantity_on_hand }}
               {% if product.quantity_on_hand <= product.reorder_level %}
-              <span class="badge bg-warning text-dark">Low</span>
+              <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i> Low</span>
               {% endif %}
             </td>
             <td>{{ product.selling_price }}</td>
             <td>
-              {% if product.is_active %}<span class="badge bg-success">Active</span>
-              {% else %}<span class="badge bg-danger">Inactive</span>{% endif %}
+              {% if product.is_active %}<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Active</span>
+              {% else %}<span class="badge bg-danger"><i class="bi bi-exclamation-octagon me-1"></i> Inactive</span>{% endif %}
             </td>
             <td class="text-end">
               <a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
               {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
-              <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil"></i></a>
+              <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>
               {% endif %}
               <a href="{% url 'inventory:product_barcode_print' product.pk %}" class="btn btn-sm btn-outline-dark" title="Print Barcode"><i class="bi bi-upc-scan"></i></a>
             </td>

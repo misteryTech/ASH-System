@@ -4,12 +4,12 @@ from django import forms
 from django.forms import inlineformset_factory
 
 from .models import (
+    OPTIONAL_PRODUCT_IMAGES,
     Brand,
     Category,
     Manufacturer,
     Product,
     ProductAttributeValue,
-    ProductCompatibility,
     Supplier,
 )
 from .services import generate_sku
@@ -177,16 +177,99 @@ class ProductImageForm(forms.Form):
         return image
 
 
+def _image_field(label):
+    return forms.ImageField(
+        required=False,
+        label=label,
+        widget=forms.FileInput(attrs={"class": INPUT_CLASS, "accept": "image/*"}),
+    )
+
+
+def _remove_field():
+    return forms.BooleanField(required=False, widget=forms.CheckboxInput(attrs={"class": "form-check-input"}))
+
+
+class ProductImagesForm(forms.Form):
+    """Fixed image slots on the product form: one main image + optional images.
+
+    Uploading into a slot that already has an image replaces it; ticking the
+    slot's remove box deletes it. Slot names: "main", "optional_1".."optional_N".
+    """
+
+    SLOT_NAMES = ["main"] + [f"optional_{i}" for i in range(1, OPTIONAL_PRODUCT_IMAGES + 1)]
+
+    def __init__(self, *args, current_images=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # current_images: {slot_name: ProductImage or None}, used to show previews.
+        self.current_images = current_images or {}
+        for slot in self.SLOT_NAMES:
+            label = "Main Image" if slot == "main" else f"Optional Image {slot.rsplit('_', 1)[1]}"
+            self.fields[f"{slot}_image"] = _image_field(label)
+            self.fields[f"{slot}_remove"] = _remove_field()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        for slot in self.SLOT_NAMES:
+            upload = cleaned_data.get(f"{slot}_image")
+            if upload:
+                try:
+                    validate_image_file(upload)
+                except forms.ValidationError as exc:
+                    self.add_error(f"{slot}_image", exc)
+        return cleaned_data
+
+    def slots(self):
+        """Template helper: one entry per slot with its fields and current image."""
+        return [
+            {
+                "name": slot,
+                "is_main": slot == "main",
+                "image_field": self[f"{slot}_image"],
+                "remove_field": self[f"{slot}_remove"],
+                "current": self.current_images.get(slot),
+            }
+            for slot in self.SLOT_NAMES
+        ]
+
+
 class StockAddForm(forms.Form):
+    """Receive Stock: one delivery of one product, saved as one FIFO batch
+    by stock_fifo.receive_stock()."""
+
     quantity = forms.IntegerField(
         min_value=1,
-        label="Quantity to Add",
+        label="Quantity Received",
         widget=forms.NumberInput(attrs={"class": INPUT_CLASS, "min": 1}),
     )
-    date_added = forms.DateField(
-        label="Date Added",
+    unit_cost = forms.DecimalField(
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        label="Unit Cost (₱)",
+        widget=forms.NumberInput(attrs={"class": INPUT_CLASS, "min": 0, "step": "0.01"}),
+        help_text="Defaults to the product's cost price.",
+    )
+    date_received = forms.DateField(
+        label="Date Received",
         widget=forms.DateInput(attrs={"class": INPUT_CLASS, "type": "date"}),
-        help_text="The date this stock was actually received — defaults to today, but can be backdated.",
+        help_text="Defaults to today; can be backdated, but not set in the future.",
+    )
+    supplier = forms.ModelChoiceField(
+        queryset=Supplier.objects.filter(is_active=True),
+        required=False,
+        empty_label="— No supplier —",
+        widget=forms.Select(attrs={"class": SELECT_CLASS}),
+    )
+    invoice_number = forms.CharField(
+        required=False,
+        max_length=100,
+        label="Invoice/DR Number",
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS}),
+    )
+    expiry_date = forms.DateField(
+        required=False,
+        label="Expiry Date",
+        widget=forms.DateInput(attrs={"class": INPUT_CLASS, "type": "date"}),
     )
     remarks = forms.CharField(
         required=False,
@@ -194,41 +277,30 @@ class StockAddForm(forms.Form):
         widget=forms.Textarea(attrs={"class": INPUT_CLASS, "rows": 2}),
     )
 
-    def clean_date_added(self):
-        value = self.cleaned_data["date_added"]
+    def __init__(self, *args, product=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.product = product
+
+    def clean_date_received(self):
+        value = self.cleaned_data["date_received"]
         if value > datetime.date.today():
-            raise forms.ValidationError("Date added cannot be in the future.")
+            raise forms.ValidationError("Date received cannot be in the future.")
         return value
 
+    def clean(self):
+        from .stock_fifo import margin_error
 
-ProductCompatibilityFormSet = inlineformset_factory(
-    Product,
-    ProductCompatibility,
-    fields=[
-        "vehicle_type", "vehicle_brand", "vehicle_manufacturer", "vehicle_model",
-        "vehicle_variant", "vehicle_generation", "year_from", "year_to",
-        "engine_type", "engine_code", "engine_displacement", "fuel_type",
-        "transmission_type", "drive_type",
-    ],
-    widgets={
-        "vehicle_type": forms.Select(attrs={"class": SELECT_CLASS}),
-        "vehicle_brand": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "vehicle_manufacturer": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "vehicle_model": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "vehicle_variant": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "vehicle_generation": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "year_from": forms.NumberInput(attrs={"class": INPUT_CLASS}),
-        "year_to": forms.NumberInput(attrs={"class": INPUT_CLASS}),
-        "engine_type": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "engine_code": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "engine_displacement": forms.TextInput(attrs={"class": INPUT_CLASS}),
-        "fuel_type": forms.Select(attrs={"class": SELECT_CLASS}),
-        "transmission_type": forms.Select(attrs={"class": SELECT_CLASS}),
-        "drive_type": forms.Select(attrs={"class": SELECT_CLASS}),
-    },
-    extra=2,
-    can_delete=True,
-)
+        cleaned_data = super().clean()
+        received = cleaned_data.get("date_received")
+        expiry = cleaned_data.get("expiry_date")
+        if received and expiry and expiry < received:
+            self.add_error("expiry_date", "Expiry date cannot be before the date received.")
+        if self.product is not None:
+            error = margin_error(self.product.selling_price, cleaned_data.get("unit_cost"))
+            if error:
+                self.add_error("unit_cost", error)
+        return cleaned_data
+
 
 ProductAttributeValueFormSet = inlineformset_factory(
     Product,

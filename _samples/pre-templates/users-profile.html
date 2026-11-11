@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+
+  <title>My Profile | Cleveroaks</title>
+  <meta content="" name="description">
+  <meta content="" name="keywords">
+
+  <!-- Favicons -->
+  <link href="/assets/img/favicon.png" rel="icon">
+  <link href="/assets/img/apple-touch-icon.png" rel="apple-touch-icon">
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Nunito:300,300i,400,400i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
+
+  <!-- Vendor CSS Files -->
+  <link href="/assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <link href="/assets/vendor/boxicons/css/boxicons.min.css" rel="stylesheet">
+  <link href="/assets/vendor/quill/quill.snow.css" rel="stylesheet">
+  <link href="/assets/vendor/quill/quill.bubble.css" rel="stylesheet">
+  <link href="/assets/vendor/remixicon/remixicon.css" rel="stylesheet">
+  <link href="/assets/vendor/simple-datatables/style.css" rel="stylesheet">
+
+  <!-- Template Main CSS File -->
+  <link href="/assets/css/style.css" rel="stylesheet">
+  <link href="/assets/css/profile.css" rel="stylesheet">
+
+  <!-- =======================================================
+  * Template Name: NiceAdmin
+  * Template URL: https://bootstrapmade.com/nice-admin-bootstrap-admin-html-template/
+  * Updated: Apr 20 2024 with Bootstrap v5.3.3
+  * Author: BootstrapMade.com
+  * License: https://bootstrapmade.com/license/
+  ======================================================== -->
+</head>
+
+<body>
+
+  <!-- ======= Header ======= -->
+  <header id="header" class="header fixed-top d-flex align-items-center">
+
+    <div class="d-flex align-items-center justify-content-between">
+      <a href="/profile/" class="logo d-flex align-items-center">
+        <img src="/assets/img/logo.png" alt="">
+        <span class="d-none d-lg-block">Cleveroaks</span>
+      </a>
+      <i class="bi bi-list toggle-sidebar-btn"></i>
+    </div><!-- End Logo -->
+
+    <nav class="header-nav ms-auto">
+      <ul class="d-flex align-items-center">
+
+        <li class="nav-item dropdown pe-3">
+
+          <a class="nav-link nav-profile d-flex align-items-center pe-0" href="#" data-bs-toggle="dropdown">
+            <span class="profile-avatar profile-avatar-sm rounded-circle" data-bind="initials" aria-hidden="true"></span>
+            <span class="d-none d-md-block dropdown-toggle ps-2" data-bind="short_name"></span>
+          </a><!-- End Profile Image Icon -->
+
+          <ul class="dropdown-menu dropdown-menu-end dropdown-menu-arrow profile">
+            <li class="dropdown-header">
+              <h6 data-bind="full_name"></h6>
+              <span data-bind="role_label"></span>
+            </li>
+            <li>
+              <hr class="dropdown-divider">
+            </li>
+
+            <li>
+              <a class="dropdown-item d-flex align-items-center" href="/profile/">
+                <i class="bi bi-person"></i>
+                <span>My Profile</span>
+              </a>
+            </li>
+            <li>
+              <hr class="dropdown-divider">
+            </li>
+
+            <li>
+              <a class="dropdown-item d-flex align-items-center" href="#" id="signOutLink">
+                <i class="bi bi-box-arrow-right"></i>
+                <span>Sign Out</span>
+              </a>
+            </li>
+
+          </ul><!-- End Profile Dropdown Items -->
+        </li><!-- End Profile Nav -->
+
+      </ul>
+    </nav><!-- End Icons Navigation -->
+
+  </header><!-- End Header -->
+
+  <!-- ======= Sidebar ======= -->
+  <aside id="sidebar" class="sidebar">
+
+    <ul class="sidebar-nav" id="sidebar-nav">
+
+      <li class="nav-item d-none" data-staff-only>
+        <a class="nav-link collapsed" href="/dashboard/">
+          <i class="bi bi-grid"></i>
+          <span>Dashboard</span>
+        </a>
+      </li><!-- End Dashboard Nav -->
+
+      <li class="nav-heading">Account</li>
+
+      <li class="nav-item">
+        <a class="nav-link " href="/profile/">
+          <i class="bi bi-person"></i>
+          <span>My Profile</span>
+        </a>
+      </li><!-- End Profile Page Nav -->
+
+    </ul>
+
+  </aside><!-- End Sidebar-->
+
+  <main id="main" class="main">
+
+    <div class="pagetitle">
+      <h1>My Profile</h1>
+      <nav>
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item">Account</li>
+          <li class="breadcrumb-item active">My Profile</li>
+        </ol>
+      </nav>
+    </div><!-- End Page Title -->
+
+    <!-- Shown until the profile loads (or if it fails to) -->
+    <div id="profileLoading" class="text-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2 small text-muted">Loading your profile...</p>
+    </div>
+    <div id="profileError" class="alert alert-danger d-none" role="alert"></div>
+
+    <!-- Filled in by assets/js/profile.js from GET /api/auth/me/ -->
+    <section id="profileSection" class="section profile d-none">
+      <div class="row">
+        <div class="col-xl-4">
+
+          <div class="card">
+            <div class="card-body profile-card pt-4 d-flex flex-column align-items-center">
+              <span class="profile-avatar profile-avatar-lg rounded-circle" data-bind="initials" aria-hidden="true"></span>
+              <h2 class="text-center" data-bind="full_name"></h2>
+              <h3 data-bind="role_label"></h3>
+              <span class="badge mt-1" data-bind="status_badge"></span>
+              <p class="small text-muted mt-3 mb-0">Member since <span data-bind="member_since"></span></p>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="col-xl-8">
+
+          <div class="card">
+            <div class="card-body pt-3">
+              <!-- Bordered Tabs -->
+              <ul class="nav nav-tabs nav-tabs-bordered">
+
+                <li class="nav-item">
+                  <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#profile-overview">Overview</button>
+                </li>
+
+                <li class="nav-item">
+                  <button class="nav-link" data-bs-toggle="tab" data-bs-target="#profile-edit">Edit Profile</button>
+                </li>
+
+                <li class="nav-item">
+                  <button class="nav-link" data-bs-toggle="tab" data-bs-target="#profile-change-password">Change Password</button>
+                </li>
+
+              </ul>
+              <div class="tab-content pt-2">
+
+                <div class="tab-pane fade show active profile-overview" id="profile-overview">
+
+                  <h5 class="card-title">Profile Details</h5>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Full Name</div>
+                    <div class="col-lg-9 col-md-8" data-bind="full_name"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Email</div>
+                    <div class="col-lg-9 col-md-8" data-bind="email"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Contact Number</div>
+                    <div class="col-lg-9 col-md-8" data-bind="contact_number"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Birthdate</div>
+                    <div class="col-lg-9 col-md-8" data-bind="birthdate_display"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Sex</div>
+                    <div class="col-lg-9 col-md-8" data-bind="sex_label"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Address</div>
+                    <div class="col-lg-9 col-md-8" data-bind="address"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">BPO Experience</div>
+                    <div class="col-lg-9 col-md-8" data-bind="has_bpo_experience_label"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">ESL Experience</div>
+                    <div class="col-lg-9 col-md-8" data-bind="has_esl_experience_label"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Can Start Very Soon</div>
+                    <div class="col-lg-9 col-md-8" data-bind="can_start_soon_label"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Role</div>
+                    <div class="col-lg-9 col-md-8" data-bind="role_label"></div>
+                  </div>
+
+                  <div class="row">
+                    <div class="col-lg-3 col-md-4 label">Last Updated</div>
+                    <div class="col-lg-9 col-md-8" data-bind="updated_display"></div>
+                  </div>
+
+                </div>
+
+                <div class="tab-pane fade profile-edit pt-3" id="profile-edit">
+
+                  <div id="editAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+
+                  <!-- Profile Edit Form: PATCH /api/auth/me/ -->
+                  <form id="profileForm" novalidate>
+                    <div class="row mb-3">
+                      <label for="firstName" class="col-md-4 col-lg-3 col-form-label">First Name</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="first_name" type="text" class="form-control" id="firstName" autocomplete="given-name" maxlength="150" required>
+                        <div class="invalid-feedback" data-error-for="first_name"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="middleName" class="col-md-4 col-lg-3 col-form-label">Middle Name</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="middle_name" type="text" class="form-control" id="middleName" autocomplete="additional-name" maxlength="150" placeholder="Optional">
+                        <div class="invalid-feedback" data-error-for="middle_name"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="lastName" class="col-md-4 col-lg-3 col-form-label">Last Name</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="last_name" type="text" class="form-control" id="lastName" autocomplete="family-name" maxlength="150" required>
+                        <div class="invalid-feedback" data-error-for="last_name"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="emailReadonly" class="col-md-4 col-lg-3 col-form-label">Email</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input type="email" class="form-control" id="emailReadonly" data-bind-value="email" readonly disabled>
+                        <div class="form-text">Your email is your login and can't be changed here.</div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="contactNumber" class="col-md-4 col-lg-3 col-form-label">Contact Number</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="contact_number" type="tel" class="form-control" id="contactNumber" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="09XXXXXXXXX" required>
+                        <div class="invalid-feedback" data-error-for="contact_number"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="birthdate" class="col-md-4 col-lg-3 col-form-label">Birthdate</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="birthdate" type="date" class="form-control" id="birthdate" autocomplete="bday" required>
+                        <div class="invalid-feedback" data-error-for="birthdate"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="sex" class="col-md-4 col-lg-3 col-form-label">Sex</label>
+                      <div class="col-md-8 col-lg-9">
+                        <select name="sex" class="form-select" id="sex" required>
+                          <option value="" disabled>Choose...</option>
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                        </select>
+                        <div class="invalid-feedback" data-error-for="sex"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="address" class="col-md-4 col-lg-3 col-form-label">Address</label>
+                      <div class="col-md-8 col-lg-9">
+                        <textarea name="address" class="form-control" id="address" rows="2" autocomplete="street-address" required></textarea>
+                        <div class="invalid-feedback" data-error-for="address"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <div class="col-md-4 col-lg-3 col-form-label pt-0">Do you have a BPO experience?</div>
+                      <div class="col-md-8 col-lg-9">
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="has_bpo_experience" id="bpoYes" value="true">
+                          <label class="form-check-label" for="bpoYes">Yes</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="has_bpo_experience" id="bpoNo" value="false">
+                          <label class="form-check-label" for="bpoNo">No</label>
+                        </div>
+                        <div class="invalid-feedback" data-error-for="has_bpo_experience"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <div class="col-md-4 col-lg-3 col-form-label pt-0">Do you have ESL experience?</div>
+                      <div class="col-md-8 col-lg-9">
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="has_esl_experience" id="eslYes" value="true">
+                          <label class="form-check-label" for="eslYes">Yes</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="has_esl_experience" id="eslNo" value="false">
+                          <label class="form-check-label" for="eslNo">No</label>
+                        </div>
+                        <div class="invalid-feedback" data-error-for="has_esl_experience"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <div class="col-md-4 col-lg-3 col-form-label pt-0">Can you start very soon?</div>
+                      <div class="col-md-8 col-lg-9">
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="can_start_soon" id="startYes" value="true">
+                          <label class="form-check-label" for="startYes">Yes</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input" type="radio" name="can_start_soon" id="startNo" value="false">
+                          <label class="form-check-label" for="startNo">No</label>
+                        </div>
+                        <div class="invalid-feedback" data-error-for="can_start_soon"></div>
+                      </div>
+                    </div>
+
+                    <div class="text-center">
+                      <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                  </form><!-- End Profile Edit Form -->
+
+                </div>
+
+                <div class="tab-pane fade pt-3" id="profile-change-password">
+
+                  <div id="passwordAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+
+                  <!-- Change Password Form: POST /api/auth/change-password/ -->
+                  <form id="passwordForm" novalidate>
+
+                    <div class="row mb-3">
+                      <label for="currentPassword" class="col-md-4 col-lg-3 col-form-label">Current Password</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="current_password" type="password" class="form-control" id="currentPassword" autocomplete="current-password" required>
+                        <div class="invalid-feedback" data-error-for="current_password"></div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="newPassword" class="col-md-4 col-lg-3 col-form-label">New Password</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="new_password" type="password" class="form-control" id="newPassword" autocomplete="new-password" required>
+                        <div class="invalid-feedback" data-error-for="new_password"></div>
+                        <div class="form-text">At least 8 characters; not too common or entirely numeric.</div>
+                      </div>
+                    </div>
+
+                    <div class="row mb-3">
+                      <label for="confirmPassword" class="col-md-4 col-lg-3 col-form-label">Re-enter New Password</label>
+                      <div class="col-md-8 col-lg-9">
+                        <input name="confirm_password" type="password" class="form-control" id="confirmPassword" autocomplete="new-password" required>
+                        <div class="invalid-feedback" data-error-for="confirm_password"></div>
+                      </div>
+                    </div>
+
+                    <p class="small text-muted text-center">You'll be signed out and asked to log in with your new password.</p>
+
+                    <div class="text-center">
+                      <button type="submit" class="btn btn-primary">Change Password</button>
+                    </div>
+                  </form><!-- End Change Password Form -->
+
+                </div>
+
+              </div><!-- End Bordered Tabs -->
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main><!-- End #main -->
+
+  <!-- ======= Footer ======= -->
+  <footer id="footer" class="footer">
+    <div class="copyright">
+      &copy; Copyright <strong><span>Cleveroaks</span></strong>. All Rights Reserved
+    </div>
+    <div class="credits">
+      <!-- All the links in the footer should remain intact. -->
+      <!-- You can delete the links only if you purchased the pro version. -->
+      <!-- Licensing information: https://bootstrapmade.com/license/ -->
+      <!-- Purchase the pro version with working PHP/AJAX contact form: https://bootstrapmade.com/nice-admin-bootstrap-admin-html-template/ -->
+      Designed by <a href="https://bootstrapmade.com/">BootstrapMade</a>
+    </div>
+  </footer><!-- End Footer -->
+
+  <a href="#" class="back-to-top d-flex align-items-center justify-content-center"><i class="bi bi-arrow-up-short"></i></a>
+
+  <!-- Vendor JS Files -->
+  <script src="/assets/vendor/apexcharts/apexcharts.min.js"></script>
+  <script src="/assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/assets/vendor/chart.js/chart.umd.js"></script>
+  <script src="/assets/vendor/echarts/echarts.min.js"></script>
+  <script src="/assets/vendor/quill/quill.js"></script>
+  <script src="/assets/vendor/simple-datatables/simple-datatables.js"></script>
+  <script src="/assets/vendor/tinymce/tinymce.min.js"></script>
+  <script src="/assets/vendor/php-email-form/validate.js"></script>
+
+  <!-- Template Main JS File -->
+  <script src="/assets/js/main.js"></script>
+
+  <!-- Profile (talks to the Django API) -->
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/profile.js"></script>
+
+</body>
+
+</html>

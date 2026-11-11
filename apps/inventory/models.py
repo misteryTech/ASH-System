@@ -210,9 +210,11 @@ class Product(TimeStampedModel):
     discounted_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     minimum_selling_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
 
-    # --- Stock control (full batch/FIFO tracking is Milestone 2; this is a
-    # single running total, only ever changed through services.add_stock()
-    # so every change gets a dated, logged InventoryActivityLog row) ---
+    # --- Stock control ---
+    # quantity_on_hand is a cached total: it always equals the sum of
+    # StockBatch.quantity_remaining for this product. Only stock_fifo.py
+    # changes it (recomputed in the same transaction after every receipt or
+    # consumption) — never edit it directly.
     quantity_on_hand = models.PositiveIntegerField(default=0)
     reorder_level = models.PositiveIntegerField(default=0)
 
@@ -263,8 +265,20 @@ class Product(TimeStampedModel):
             )
 
     @property
+    def cost_code(self):
+        """Cost price as the letter code printed on barcode labels."""
+        from .utils import cost_code
+
+        return cost_code(self.cost_price)
+
+    @property
     def primary_image(self):
         return self.images.filter(is_primary=True).first() or self.images.first()
+
+
+# Each product has one main (primary) image plus up to this many optional images.
+OPTIONAL_PRODUCT_IMAGES = 3
+MAX_PRODUCT_IMAGES = 1 + OPTIONAL_PRODUCT_IMAGES
 
 
 class ProductImage(models.Model):
@@ -387,6 +401,166 @@ class ProductPriceHistory(models.Model):
         return f"{self.product.sku}: {self.field_name} {self.old_price} -> {self.new_price}"
 
 
+class StockBatch(models.Model):
+    """One delivery of one product. Stock leaves batches in FIFO order
+    (oldest date_received, then created_at, then id) — see stock_fifo.py,
+    the only code that creates batches or changes quantity_remaining."""
+
+    batch_number = models.CharField(max_length=32, unique=True)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="batches")
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="batches"
+    )
+    invoice_number = models.CharField("Invoice/DR number", max_length=100, blank=True)
+    quantity_received = models.PositiveIntegerField()
+    quantity_remaining = models.PositiveIntegerField()
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    # Unit cost of the product's previous delivery (the batch recorded just
+    # before this one), saved at receipt so the cost trend never changes
+    # afterwards. Null for the product's first batch.
+    previous_unit_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    date_received = models.DateField()
+    expiry_date = models.DateField(null=True, blank=True)
+    remarks = models.TextField(blank=True)
+    is_opening_balance = models.BooleanField(default=False)
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date_received", "created_at", "id"]  # FIFO order
+        verbose_name_plural = "Stock batches"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_received__gt=0), name="stockbatch_qty_received_gt_0"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity_remaining__lte=models.F("quantity_received")),
+                name="stockbatch_remaining_lte_received",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["product", "date_received", "created_at"], name="stockbatch_fifo_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.batch_number} — {self.product.sku}"
+
+    @property
+    def quantity_used(self):
+        return self.quantity_received - self.quantity_remaining
+
+    @property
+    def total_cost(self):
+        return self.unit_cost * self.quantity_received
+
+    @property
+    def status(self):
+        if self.quantity_remaining == 0:
+            return "Depleted"
+        if self.quantity_remaining < self.quantity_received:
+            return "Partially used"
+        return "Open"
+
+    @property
+    def status_badge_class(self):
+        return {"Open": "bg-success", "Partially used": "bg-warning text-dark", "Depleted": "bg-secondary"}[
+            self.status
+        ]
+
+    # --- Cost monitoring ---
+
+    @property
+    def cost_code(self):
+        """This batch's own cost as the RUBIXPLACE letter code for labels."""
+        from .utils import cost_code
+
+        return cost_code(self.unit_cost)
+
+    @property
+    def cost_change(self):
+        """"FIRST", "LOWER", "HIGHER" or "SAME" versus the previous delivery."""
+        if self.previous_unit_cost is None:
+            return "FIRST"
+        if self.unit_cost < self.previous_unit_cost:
+            return "LOWER"
+        if self.unit_cost > self.previous_unit_cost:
+            return "HIGHER"
+        return "SAME"
+
+    @property
+    def cost_change_amount(self):
+        if self.previous_unit_cost is None:
+            return None
+        return self.unit_cost - self.previous_unit_cost
+
+    @property
+    def cost_change_percent(self):
+        if not self.previous_unit_cost:
+            return None
+        return (self.unit_cost - self.previous_unit_cost) / self.previous_unit_cost * 100
+
+    @property
+    def cost_badge(self):
+        """(label, css classes) for the cost-change badge."""
+        return {
+            "LOWER": ("▼ Lower", "bg-success"),
+            "HIGHER": ("▲ Higher", "bg-danger"),
+            "SAME": ("Same", "bg-secondary"),
+            "FIRST": ("First", "bg-light text-dark border"),
+        }[self.cost_change]
+
+    @property
+    def margin(self):
+        """Selling price minus this batch's unit cost (product's current selling price)."""
+        return self.product.selling_price - self.unit_cost
+
+    @property
+    def margin_percent(self):
+        if not self.product.selling_price:
+            return None
+        return self.margin / self.product.selling_price * 100
+
+
+class BatchConsumption(models.Model):
+    """Units taken out of one batch by one outgoing movement. A FIFO
+    consumption that spans several batches writes one row per batch, so the
+    exact cost of every movement is known."""
+
+    class MovementType(models.TextChoices):
+        SALE = "SALE", "Sale"
+        ADJUSTMENT = "ADJUSTMENT", "Adjustment"
+        DAMAGED = "DAMAGED", "Damaged"
+        EXPIRED = "EXPIRED", "Expired"
+        RETURN_TO_SUPPLIER = "RETURN_TO_SUPPLIER", "Return to Supplier"
+
+    batch = models.ForeignKey(StockBatch, on_delete=models.PROTECT, related_name="consumptions")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="batch_consumptions")
+    quantity = models.PositiveIntegerField()
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2)  # copied from the batch
+    movement_type = models.CharField(max_length=20, choices=MovementType.choices)
+    reference = models.CharField(max_length=100, blank=True)
+    remarks = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="batchconsumption_qty_gt_0"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_movement_type_display()} {self.quantity} from {self.batch.batch_number}"
+
+    @property
+    def total_cost(self):
+        return self.unit_cost * self.quantity
+
+
 class InventoryActivityLog(models.Model):
     """Immutable audit trail of inventory activity. Rows are only ever
     created (via services.record_activity / record_product_field_changes),
@@ -394,9 +568,10 @@ class InventoryActivityLog(models.Model):
     Django admin down to read-only for this model, and apps/inventory/views.py,
     which exposes no edit/delete endpoints for it.
 
-    Shipment/Batch/FIFO action types are defined now so no migration is
-    needed when that module (Milestone 2) is built, but they are not fired
-    by any code path yet since those models do not exist.
+    Batch receipts log STOCK_ADDED and batch consumptions log
+    STOCK_DEDUCTED / STOCK_ADJUSTED / STOCK_DAMAGED / STOCK_EXPIRED /
+    STOCK_RETURNED (see stock_fifo.py), with reference_type="BATCH" and the
+    batch number(s). The Shipment action types are not fired yet.
     """
 
     class Action(models.TextChoices):

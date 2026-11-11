@@ -26,6 +26,11 @@ urlpatterns = [
     path("barcodes/print/run/", views.barcode_bulk_print, name="barcode_bulk_print"),
     # Activity log
     path("activity-logs/", views.activity_log_list, name="activity_log_list"),
+    path("stock/incoming/", views.stock_incoming_list, name="stock_incoming_list"),
+    path("stock/batches/<int:pk>/", views.stock_batch_detail, name="stock_batch_detail"),
+    path("stock/batches/<int:pk>/labels/", views.stock_batch_labels_print, name="stock_batch_labels_print"),
+    path("stock/batches/labels/print/", views.stock_batch_labels_bulk_print, name="stock_batch_labels_bulk_print"),
+    path("stock/cost-monitor/", views.cost_monitor, name="cost_monitor"),
     # Categories
     path("categories/", views.category_list, name="category_list"),
     path("categories/<int:pk>/edit/", views.category_edit, name="category_edit"),
