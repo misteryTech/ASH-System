@@ -89,25 +89,82 @@
 </div>
 
 <div class="row">
-  <div class="col-md-4">
+  {% with inv=inventory_overview %}
+  <div class="col-xl-6">
     <div class="card">
       <div class="card-body">
-        <h5 class="card-title">Inventory Overview</h5>
-        <p class="text-muted mb-0">
-          <a href="{% url 'inventory:product_list' %}">Browse the product catalog</a>.
-          Stock receiving and quantity reporting will be available once the stock-operations module is implemented.
-        </p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center">
+          <h5 class="card-title">Inventory Overview <span>| right now</span></h5>
+          {% if can.products_view %}<a href="{% url 'inventory:low_stock_list' %}" class="small">Low Stock <i class="bi bi-arrow-right"></i></a>{% endif %}
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="text-muted small">Active products</div><div class="fs-5 fw-bold">{{ inv.products }}</div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="text-muted small">Units on hand</div><div class="fs-5 fw-bold">{{ inv.units }}</div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="text-muted small">Low stock</div><div class="fs-5 fw-bold text-warning">{{ inv.low }}</div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="text-muted small">Out of stock</div><div class="fs-5 fw-bold text-danger">{{ inv.out }}</div></div></div>
+        </div>
+        {% if inv.products %}
+        <div class="row g-3">
+          <div class="col-md-5">
+            <h6 class="small text-muted mb-1">Stock status</h6>
+            <div id="stockStatusChart" style="min-height: 240px"></div>
+          </div>
+          <div class="col-md-7">
+            <h6 class="small text-muted mb-1">Stock value by category <span class="text-muted">(delivery cost)</span></h6>
+            {% if inv.value_chart.values %}
+            <div id="stockValueChart" style="min-height: 240px"></div>
+            {% else %}
+            <p class="text-muted small mt-4">No stock received yet. Values appear once deliveries are recorded.</p>
+            {% endif %}
+          </div>
+        </div>
+        {{ inv.status_chart|json_script:"stock-status-data" }}
+        {{ inv.value_chart|json_script:"stock-value-data" }}
+        {% else %}
+        <p class="text-muted mb-0">No products yet. Charts appear once Inventory adds products.</p>
+        {% endif %}
       </div>
     </div>
   </div>
-  <div class="col-md-4">
+  {% endwith %}
+
+  {% with acc=accounting_overview %}
+  <div class="col-xl-6">
     <div class="card">
       <div class="card-body">
-        <h5 class="card-title">Accounting Overview</h5>
-        <p class="text-muted mb-0">Financial reporting will be available once the Accounting module (Phase 4) is implemented.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center">
+          <h5 class="card-title">Accounting Overview <span>| last 6 months</span></h5>
+          {% if can.fin_reports_view %}<a href="{% url 'accounting:reports' %}" class="small">Financial Reports <i class="bi bi-arrow-right"></i></a>{% endif %}
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><div class="border rounded p-2 h-100"><div class="text-muted small">Customers owe (store credit)</div><div class="fs-5 fw-bold">{{ acc.receivables|peso }}</div></div></div>
+          <div class="col-md-4"><div class="border rounded p-2 h-100"><div class="text-muted small">Owed to suppliers</div><div class="fs-5 fw-bold">{{ acc.payables|peso }}</div></div></div>
+          <div class="col-md-4"><div class="border rounded p-2 h-100"><div class="text-muted small">Overdue supplier bills</div><div class="fs-5 fw-bold {% if acc.overdue_count %}text-danger{% endif %}">{{ acc.overdue_total|peso }}</div><div class="small text-muted">{{ acc.overdue_count }} bill{{ acc.overdue_count|pluralize }}</div></div></div>
+        </div>
+        {% if acc.ready %}
+        <div class="row g-3">
+          <div class="col-md-7">
+            <h6 class="small text-muted mb-1">Net sales, expenses and net income</h6>
+            <div id="accountingTrendChart" style="min-height: 240px"></div>
+          </div>
+          <div class="col-md-5">
+            <h6 class="small text-muted mb-1">Expenses in {{ acc.month_label }}</h6>
+            {% if acc.expense_chart.values %}
+            <div id="expenseChart" style="min-height: 240px"></div>
+            {% else %}
+            <p class="text-muted small mt-4">No expenses recorded this month.</p>
+            {% endif %}
+          </div>
+        </div>
+        {{ acc.trend_chart|json_script:"accounting-trend-data" }}
+        {{ acc.expense_chart|json_script:"expense-data" }}
+        {% else %}
+        <p class="text-muted mb-0">The chart of accounts is not set up yet, so the charts are not available.</p>
+        {% endif %}
       </div>
     </div>
   </div>
+  {% endwith %}
 </div>
 
 <div class="row">
@@ -176,6 +233,88 @@
       colors: ["#4154f1"],
       fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05 } },
     }).render();
+  })();
+
+  // Inventory and Accounting Overview charts.
+  (function () {
+    if (!window.ApexCharts) return;
+    const data = (id) => { const el = document.getElementById(id); return el ? JSON.parse(el.textContent) : null; };
+    const peso = (v) => "₱" + Number(v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const pesoShort = (v) => {
+      const a = Math.abs(v);
+      if (a >= 1e6) return "₱" + (v / 1e6).toFixed(1) + "M";
+      if (a >= 1e3) return "₱" + (v / 1e3).toFixed(0) + "K";
+      return "₱" + Math.round(v);
+    };
+    const base = { toolbar: { show: false }, fontFamily: "inherit" };
+
+    const status = data("stock-status-data");
+    const statusEl = document.getElementById("stockStatusChart");
+    if (status && statusEl) {
+      new ApexCharts(statusEl, {
+        chart: { ...base, type: "donut", height: 240 },
+        series: status.values,
+        labels: status.labels,
+        colors: ["#2eca6a", "#ffbb2c", "#dc3545"],
+        legend: { position: "bottom" },
+        dataLabels: { enabled: false },
+        plotOptions: { pie: { donut: { size: "62%", labels: { show: true, total: { show: true, label: "Products" } } } } },
+        tooltip: { y: { formatter: (v) => v + " product" + (v === 1 ? "" : "s") } },
+      }).render();
+    }
+
+    const value = data("stock-value-data");
+    const valueEl = document.getElementById("stockValueChart");
+    if (value && valueEl) {
+      new ApexCharts(valueEl, {
+        chart: { ...base, type: "bar", height: 240 },
+        series: [{ name: "Stock value", data: value.values }],
+        xaxis: { categories: value.labels, labels: { formatter: pesoShort } },
+        plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: "60%" } },
+        colors: ["#4154f1"],
+        dataLabels: { enabled: false },
+        tooltip: { y: { formatter: peso } },
+        grid: { strokeDashArray: 3 },
+      }).render();
+    }
+
+    const trend = data("accounting-trend-data");
+    const trendEl = document.getElementById("accountingTrendChart");
+    if (trend && trendEl) {
+      new ApexCharts(trendEl, {
+        chart: { ...base, type: "line", height: 240 },
+        series: [
+          { name: "Net sales", type: "column", data: trend.net_sales },
+          { name: "Expenses", type: "column", data: trend.expenses },
+          { name: "Net income", type: "line", data: trend.net_income },
+        ],
+        xaxis: { categories: trend.labels },
+        yaxis: { labels: { formatter: pesoShort } },
+        colors: ["#4154f1", "#ff771d", "#2eca6a"],
+        stroke: { width: [0, 0, 3], curve: "smooth" },
+        markers: { size: 4 },
+        plotOptions: { bar: { columnWidth: "55%", borderRadius: 3 } },
+        dataLabels: { enabled: false },
+        legend: { position: "bottom" },
+        tooltip: { shared: true, intersect: false, y: { formatter: peso } },
+        grid: { strokeDashArray: 3 },
+      }).render();
+    }
+
+    const exp = data("expense-data");
+    const expEl = document.getElementById("expenseChart");
+    if (exp && expEl) {
+      new ApexCharts(expEl, {
+        chart: { ...base, type: "donut", height: 240 },
+        series: exp.values,
+        labels: exp.labels,
+        colors: ["#4154f1", "#ff771d", "#2eca6a", "#ffbb2c", "#0dcaf0", "#6c757d"],
+        legend: { position: "bottom" },
+        dataLabels: { enabled: false },
+        plotOptions: { pie: { donut: { size: "62%", labels: { show: true, total: { show: true, label: "Total", formatter: (w) => peso(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+        tooltip: { y: { formatter: peso } },
+      }).render();
+    }
   })();
 </script>
 {% endblock %}

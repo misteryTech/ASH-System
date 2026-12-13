@@ -110,6 +110,94 @@ def _business_overview():
         "mtd": mtd,
         "trend_labels": [day.strftime("%b %d") for day, _ in trend],
         "trend_values": [float(total) for _, total in trend],
+        "inventory_overview": _inventory_overview(),
+        "accounting_overview": _accounting_charts(),
+    }
+
+
+def _inventory_overview():
+    """Owner/CEO Inventory Overview: stock status counts and stock value
+    (FIFO cost) by category."""
+    from apps.inventory.cost_monitor import REMAINING_VALUE
+    from apps.inventory.models import StockBatch
+
+    active = Product.objects.filter(is_active=True)
+    out_of_stock = active.filter(quantity_on_hand__lte=0).count()
+    low = active.filter(quantity_on_hand__gt=0, quantity_on_hand__lte=F("reorder_level")).count()
+    total = active.count()
+    by_category = list(
+        StockBatch.objects.filter(quantity_remaining__gt=0)
+        .values("product__category__name")
+        .annotate(value=Sum(REMAINING_VALUE))
+        .order_by("-value")
+    )
+    top, rest = by_category[:6], by_category[6:]
+    labels = [row["product__category__name"] or "No category" for row in top]
+    values = [float(row["value"] or 0) for row in top]
+    if rest:
+        labels.append("Others")
+        values.append(float(sum((row["value"] or 0) for row in rest)))
+    return {
+        "products": total,
+        "units": active.aggregate(t=Sum("quantity_on_hand"))["t"] or 0,
+        "in_stock": total - low - out_of_stock,
+        "low": low,
+        "out": out_of_stock,
+        "status_chart": {"labels": ["In stock", "Low", "Out of stock"],
+                         "values": [total - low - out_of_stock, low, out_of_stock]},
+        "value_chart": {"labels": labels, "values": values},
+    }
+
+
+def _accounting_charts(months=6):
+    """Owner/CEO Accounting Overview: what customers and the store owe, and
+    the last `months` months of net sales, expenses and net income, plus this
+    month's expenses by type. None until the chart of accounts is set up."""
+    from apps.accounting.models import AccountingError, SupplierBill
+    from apps.accounting.reports import income_statement
+    from apps.sales.models import Customer
+
+    today = timezone.localdate()
+    open_bills = list(SupplierBill.objects.exclude(status=SupplierBill.Status.PAID))
+    overdue = [b for b in open_bills if b.due_date < today and b.balance > 0]
+    owed = {
+        "receivables": Customer.objects.aggregate(t=Sum("credit_balance"))["t"] or Decimal("0.00"),
+        "payables": sum((b.balance for b in open_bills), Decimal("0.00")),
+        "overdue_count": len(overdue),
+        "overdue_total": sum((b.balance for b in overdue), Decimal("0.00")),
+    }
+    starts = []
+    first = today.replace(day=1)
+    for _ in range(months):
+        starts.insert(0, first)
+        first = (first - datetime.timedelta(days=1)).replace(day=1)
+    labels, net_sales, expenses, net_income = [], [], [], []
+    statement = None
+    try:
+        for start in starts:
+            next_month = (start + datetime.timedelta(days=32)).replace(day=1)
+            end = min(next_month - datetime.timedelta(days=1), today)
+            statement = income_statement(start, end)
+            labels.append(start.strftime("%b %Y"))
+            net_sales.append(float(statement["net_sales"]))
+            expenses.append(float(statement["total_expenses"]))
+            net_income.append(float(statement["net_income"]))
+    except AccountingError:
+        return {**owed, "ready": False}
+    # `statement` is now the current month's.
+    expense_rows = sorted(statement["expenses"], key=lambda item: item[1], reverse=True)
+    top, rest = expense_rows[:5], expense_rows[5:]
+    exp_labels = [account.name for account, _ in top]
+    exp_values = [float(value) for _, value in top]
+    if rest:
+        exp_labels.append("Others")
+        exp_values.append(float(sum(value for _, value in rest)))
+    return {
+        **owed,
+        "ready": True,
+        "trend_chart": {"labels": labels, "net_sales": net_sales, "expenses": expenses, "net_income": net_income},
+        "expense_chart": {"labels": exp_labels, "values": exp_values},
+        "month_label": starts[-1].strftime("%B"),
     }
 
 

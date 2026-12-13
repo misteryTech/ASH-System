@@ -8,3 +8,6 @@ db.sqlite3
 logs/*.log
 .vscode/
 *.egg-info/
+
+# Installer build output
+installer/build/

@@ -4,8 +4,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Where the settings file (.env), uploaded pictures and logs live. The
+# installed system sets RUBIX_DATA_DIR (C:\ProgramData\Rubix System) so data
+# stays apart from the program files; in development it is the project folder.
+DATA_DIR = Path(os.environ.get("RUBIX_DATA_DIR") or BASE_DIR)
 
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(DATA_DIR / ".env")
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-change-me")
 DEBUG = os.environ.get("DEBUG", "False") == "True"
@@ -129,7 +133,30 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = DATA_DIR / "media"
+# The installed system has no separate web server for files, so Django serves
+# static files and uploads itself (see config/urls.py).
+SERVE_FILES = os.environ.get("SERVE_FILES", "False") == "True"
+
+# Installed system: errors go to <data>\logs\system.log.
+if os.environ.get("RUBIX_DATA_DIR"):
+    (DATA_DIR / "logs").mkdir(parents=True, exist_ok=True)
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+        "handlers": {
+            "file": {
+                "class": "logging.handlers.RotatingFileHandler",
+                "filename": str(DATA_DIR / "logs" / "system.log"),
+                "maxBytes": 5 * 1024 * 1024,
+                "backupCount": 5,
+                "encoding": "utf-8",
+                "formatter": "plain",
+            },
+        },
+        "root": {"handlers": ["file"], "level": "WARNING"},
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
