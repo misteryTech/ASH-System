@@ -231,3 +231,32 @@ class QueueVideoSoundForm(forms.ModelForm):
         model = StoreSettings
         fields = ["queue_video_sound"]
         widgets = {"queue_video_sound": forms.CheckboxInput(attrs={"class": "form-check-input"})}
+
+
+class BackupSettingsForm(forms.ModelForm):
+    class Meta:
+        model = StoreSettings
+        fields = ["backup_auto", "backup_keep", "backup_copy_dir"]
+        widgets = {
+            "backup_auto": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "backup_keep": forms.NumberInput(attrs={"class": "form-control", "min": 1, "max": 365}),
+            "backup_copy_dir": forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. D:\Rubix Backups"}),
+        }
+
+    def clean_backup_copy_dir(self):
+        import os
+        from pathlib import Path
+
+        value = self.cleaned_data["backup_copy_dir"].strip()
+        if not value:
+            return ""
+        path = Path(value)
+        if not path.is_absolute():
+            raise forms.ValidationError("Enter a full folder path, like D:\Rubix Backups.")
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise forms.ValidationError(f"This folder can't be used: {exc.strerror or exc}")
+        if not os.access(path, os.W_OK):
+            raise forms.ValidationError("The system can't write to this folder.")
+        return str(path)

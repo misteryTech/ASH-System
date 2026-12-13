@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ============================================
-echo   POS System - Update and Start
+echo   POS System - Update and Start (production)
 echo ============================================
 echo.
 
@@ -36,20 +36,44 @@ if errorlevel 1 (
     exit /b 1
 )
 
+REM ---- Production settings --------------------------------------------------
+REM Environment variables set here take priority over the .env file.
+REM DEBUG off: no error pages that show code, and faster.
+set DEBUG=False
+REM Plain HTTP on the local network: secure-only cookies would stop logins.
+set USE_HTTPS=False
+REM Waitress serves the CSS/JS/images and uploaded photos itself.
+set SERVE_FILES=True
+REM Allow any host header so other devices can reach the server by IP.
+set ALLOWED_HOSTS=*
+set PORT=8000
+
+REM A production server needs its own secret key. Create one once if .env has none.
+if not exist .env type nul > .env
+findstr /b /c:"SECRET_KEY=" .env >nul 2>&1
+if errorlevel 1 (
+    echo Creating a secret key in .env ...
+    >>.env echo.
+    "%PY%" -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(50))" >> .env
+)
+
 echo.
 echo Applying database migrations...
-"%PY%" manage.py migrate
+"%PY%" manage.py migrate --noinput
 if errorlevel 1 (
     echo Migration failed. Check your MySQL connection and .env settings.
     pause
     exit /b 1
 )
 
-set PORT=8000
-
-REM Allow any host header so other devices can reach the server by IP.
-REM (Environment variables set here take priority over the .env file.)
-set ALLOWED_HOSTS=*
+echo.
+echo Collecting static files...
+"%PY%" manage.py collectstatic --noinput >nul
+if errorlevel 1 (
+    echo Collecting static files failed.
+    pause
+    exit /b 1
+)
 
 REM Open the firewall port for the local network (needs Administrator; skipped if it fails).
 netsh advfirewall firewall show rule name="POS System %PORT%" >nul 2>&1
@@ -63,10 +87,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo Collecting static files check skipped (DEBUG mode serves static automatically).
-echo.
 echo ============================================
-echo   Starting Django development server
+echo   Starting the production server (Waitress)
 echo   This computer : http://127.0.0.1:%PORT%/   (full system)
 echo   Other devices on the same network see ONLY the Shop and queue display
 echo   (add staff PCs to STAFF_DEVICE_IPS in .env to give them the full system):
@@ -74,11 +96,11 @@ for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do (
     for /f "tokens=* delims= " %%b in ("%%a") do echo       http://%%b:%PORT%/
 )
 echo   Queue display for a TV: add  queue/  to the address above.
-echo   Press CTRL+C to stop the server.
+echo   Keep this window open. Press CTRL+C to stop the server.
 echo ============================================
 echo.
 
-"%PY%" manage.py runserver 0.0.0.0:%PORT%
+"%PY%" -m waitress --listen=0.0.0.0:%PORT% --threads=8 config.wsgi:application
 
 endlocal
 pause

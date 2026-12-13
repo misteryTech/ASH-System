@@ -55,7 +55,7 @@
           </a>
         </li>
         <li>
-          <a href="{% url 'store:shop_page' %}" class="{% if app == 'store' and un != 'settings' and un != 'version' and 'shop_qr' not in un %}active{% endif %}">
+          <a href="{% url 'store:shop_page' %}" class="{% if app == 'store' and un != 'settings' and un != 'version' and 'shop_qr' not in un and 'backup' not in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Shop Page</span>
           </a>
         </li>
@@ -67,6 +67,11 @@
         <li>
           <a href="{% url 'store:version' %}" class="{% if app == 'store' and un == 'version' %}active{% endif %}">
             <i class="bi bi-circle"></i><span>System Version</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'store:backup' %}" class="{% if app == 'store' and 'backup' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Backup</span>
           </a>
         </li>
       </ul>

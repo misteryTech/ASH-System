@@ -8,7 +8,7 @@ from apps.accounts.decorators import admin_required
 from . import qr
 from .forms import (
     QueueVideoForm, QueueVideoSoundForm, ShopBannerForm, ShopBrandForm, ShopPageForm, ShopPaymentOptionForm,
-    ShopQRForm, StoreSettingsForm,
+    BackupSettingsForm, ShopQRForm, StoreSettingsForm,
 )
 from .models import QueueVideo, ShopBanner, ShopBrand, ShopPaymentOption, StoreSettings
 from .shop_link import detected_urls, shop_url
@@ -238,3 +238,72 @@ def version_view(request):
     from config.version import RELEASES
 
     return render(request, "store/version.html", {"releases": RELEASES})
+
+
+# ---------- Backup ----------
+
+
+@admin_required
+def backup_view(request):
+    """Make, download and delete database backups (Administrators only)."""
+    from django.core.cache import cache
+
+    from . import backup
+
+    settings_obj = StoreSettings.load()
+    form = BackupSettingsForm(instance=settings_obj)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "backup_now":
+            try:
+                path = backup.create_backup(user=request.user)
+            except backup.BackupError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"Backup made: {path.name}. Download it and keep a copy somewhere safe.")
+            return redirect("store:backup")
+        if action == "settings":
+            form = BackupSettingsForm(request.POST, instance=settings_obj)
+            if form.is_valid():
+                form.instance.updated_by = request.user
+                form.save()
+                messages.success(request, "Backup settings saved.")
+                return redirect("store:backup")
+            messages.error(request, "Please correct the errors below.")
+    backups = backup.list_backups()
+    return render(request, "store/backup.html", {
+        "form": form,
+        "settings_obj": settings_obj,
+        "backups": backups,
+        "total_size": sum(b["size"] for b in backups),
+        "folder": backup.backup_dir(),
+        "copy_error": cache.get("backup:copy_error"),
+    })
+
+
+@admin_required
+def backup_download_view(request, name):
+    from django.http import FileResponse, Http404
+
+    from .backup import backup_path
+
+    path = backup_path(name)
+    if path is None:
+        raise Http404("Backup not found")
+    return FileResponse(open(path, "rb"), as_attachment=True, filename=path.name)
+
+
+@admin_required
+def backup_delete_view(request, name):
+    from django.http import Http404
+
+    from .backup import backup_path
+
+    if request.method != "POST":
+        return redirect("store:backup")
+    path = backup_path(name)
+    if path is None:
+        raise Http404("Backup not found")
+    path.unlink(missing_ok=True)
+    messages.success(request, f"Backup {name} deleted.")
+    return redirect("store:backup")

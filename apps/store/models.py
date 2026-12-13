@@ -48,6 +48,19 @@ class StoreSettings(models.Model):
     qr_caption = models.CharField(
         "QR poster text", max_length=80, blank=True, default="Scan to shop & order",
     )
+    # Backups (Administration > Backup; see apps/store/backup.py).
+    backup_auto = models.BooleanField(
+        "Back up automatically every day", default=False,
+        help_text="A backup is made once a day, the first time the system is used after 24 hours.",
+    )
+    backup_keep = models.PositiveSmallIntegerField(
+        "Backups to keep", default=14, validators=[MinValueValidator(1), MaxValueValidator(365)],
+        help_text="Older backups are deleted from the backup folder when a new one is made.",
+    )
+    backup_copy_dir = models.CharField(
+        "Also copy each backup to", max_length=255, blank=True,
+        help_text="Optional folder on another drive, a USB drive or a shared folder, e.g. D:\\Rubix Backups.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"

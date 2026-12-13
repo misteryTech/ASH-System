@@ -11,3 +11,6 @@ logs/*.log
 
 # Installer build output
 installer/build/
+
+# Database backups (Administration > Backup)
+backups/

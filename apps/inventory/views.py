@@ -5,11 +5,12 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.core.exceptions import ValidationError
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
-from django.db.models.functions import Coalesce, TruncDate
+from django.db.models import Count, DateField, DateTimeField, DecimalField, ExpressionWrapper, F, Q, Sum
+from django.db.models.functions import Cast, Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.accounts.models import User
@@ -61,6 +62,22 @@ from .stock_fifo import FIFO_ORDER, receive_stock
 from .cost_monitor import cost_monitor_counts, cost_monitor_rows, inventory_value, stock_cost_summary
 from .permissions import cost_monitor_view_required
 from .utils import Label, barcode_value_for, generate_barcode_png, label_barcode_value, split_label_code
+
+
+def _local_created_date():
+    """created_at as a local calendar date, without needing MySQL time-zone tables.
+
+    TruncDate on a DateTimeField uses CONVERT_TZ (which silently returns NULL
+    when MySQL's time-zone tables aren't loaded) whenever TIME_ZONE isn't UTC.
+    Shifting by the zone's UTC offset and casting to DATE gives the same
+    result for zones without daylight saving, such as Asia/Manila.
+    """
+    offset = timezone.localtime().utcoffset()
+    return Cast(
+        ExpressionWrapper(F("created_at") + offset, output_field=DateTimeField()),
+        DateField(),
+    )
+
 
 # ---------- Lookup CRUD helpers (Category / Brand / Manufacturer / Supplier) ----------
 # Shared logic for the four simple lookup tables so each concrete view below
@@ -449,7 +466,7 @@ def product_detail(request, pk):
     )
     stock_history = product.activity_logs.filter(
         action__in=[InventoryActivityLog.Action.STOCK_ADDED, InventoryActivityLog.Action.STOCK_RECEIVED]
-    ).annotate(effective_date=Coalesce("activity_date", TruncDate("created_at"))).order_by("-effective_date", "-created_at")[:20]
+    ).annotate(effective_date=Coalesce("activity_date", _local_created_date())).order_by("-effective_date", "-created_at")[:20]
 
     batches = list(product.batches.select_related("supplier", "product", "location").order_by(*FIFO_ORDER))
     latest_batch = max(batches, key=lambda b: (b.created_at, b.id), default=None)
@@ -662,7 +679,7 @@ def activity_log_list(request):
     # "what happened this month," not "what got typed into the system this
     # month."
     logs = InventoryActivityLog.objects.select_related("user", "product").annotate(
-        effective_date=Coalesce("activity_date", TruncDate("created_at"))
+        effective_date=Coalesce("activity_date", _local_created_date())
     )
 
     quick = request.GET.get("quick", "").strip()
@@ -754,7 +771,7 @@ def activity_log_list(request):
     page_obj = paginator.get_page(request.GET.get("page"))
 
     all_effective_dates = InventoryActivityLog.objects.annotate(
-        effective_date=Coalesce("activity_date", TruncDate("created_at"))
+        effective_date=Coalesce("activity_date", _local_created_date())
     ).values_list("effective_date", flat=True)
     years_with_logs = sorted(
         {d.year for d in all_effective_dates if d} | {date.today().year},

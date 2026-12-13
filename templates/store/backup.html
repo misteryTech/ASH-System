@@ -1,0 +1,102 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Backup{% endblock %}
+{% block page_title %}Backup{% endblock %}
+{% block breadcrumb %}Backup{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <h5 class="card-title mb-0">Backups</h5>
+          <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="backup_now">
+            <button type="submit" class="btn btn-primary" data-confirm="Make a backup now? It can take a minute with a lot of data." data-confirm-ok="Back up now">
+              <i class="bi bi-cloud-arrow-down me-1"></i>Back up now
+            </button>
+          </form>
+        </div>
+        <p class="small text-muted mt-2">
+          A backup is one file with <b>all the records</b> (sales, stock, customers, accounting, users) and the
+          <b>uploaded pictures</b>. Waiting-area videos are not included.
+        </p>
+        {% if copy_error %}
+        <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>{{ copy_error }}</div>
+        {% endif %}
+        <div class="table-responsive">
+          <table class="table align-middle" data-no-details>
+            <thead>
+              <tr><th>Made</th><th>By</th><th class="text-end">Records</th><th class="text-end">Size</th><th></th></tr>
+            </thead>
+            <tbody>
+              {% for b in backups %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ b.modified|date:"M j, Y g:i A" }}</div>
+                  <div class="small text-muted">{{ b.name }}</div>
+                </td>
+                <td>
+                  {% if b.info.automatic %}<span class="badge bg-info text-dark">Automatic</span>{% else %}{{ b.info.by|default:"—" }}{% endif %}
+                  {% if b.info.version %}<div class="small text-muted">v{{ b.info.version }}</div>{% endif %}
+                </td>
+                <td class="text-end small">
+                  {% if b.info.counts %}
+                  {{ b.info.counts.sales }} sales · {{ b.info.counts.products }} products<br>
+                  <span class="text-muted">{{ b.info.counts.customers }} customers · {{ b.info.counts.users }} users</span>
+                  {% else %}—{% endif %}
+                </td>
+                <td class="text-end">{{ b.size|filesizeformat }}</td>
+                <td class="text-end text-nowrap">
+                  <a href="{% url 'store:backup_download' b.name %}" class="btn btn-sm btn-outline-primary" title="Download"><i class="bi bi-download"></i></a>
+                  <form method="post" action="{% url 'store:backup_delete' b.name %}" class="d-inline">{% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" data-confirm="Delete this backup? It can't be undone."><i class="bi bi-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="5" class="text-center text-muted py-4">No backups yet. Click <b>Back up now</b> to make the first one.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="small text-muted">
+          Saved in <code>{{ folder }}</code>{% if backups %} · {{ backups|length }} backup{{ backups|length|pluralize }}, {{ total_size|filesizeformat }}{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">Automatic backup</h5>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="settings">
+          <div class="row g-3">
+            {% include 'store/_field.html' with field=form.backup_auto %}
+            {% include 'store/_field.html' with field=form.backup_keep %}
+            {% include 'store/_field.html' with field=form.backup_copy_dir %}
+          </div>
+          <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check-lg me-1"></i>Save</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">Keep backups safe</h5>
+        <ul class="small mb-0 ps-3">
+          <li class="mb-2">A backup on the same computer does not help if that computer's drive fails.
+            <b>Download</b> backups, or set <b>Also copy each backup to</b> another drive, a USB drive or a shared folder.</li>
+          <li class="mb-2">Backups contain customer details and passwords (scrambled). Keep them private.</li>
+          <li>To <b>restore</b> a backup, ask your IT person. Restoring replaces all current data with the backup.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

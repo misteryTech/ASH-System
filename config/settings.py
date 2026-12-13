@@ -57,6 +57,8 @@ MIDDLEWARE = [
     "apps.accounts.middleware.SingleSessionMiddleware",
     "apps.accounts.middleware.ForcePasswordChangeMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Automatic daily backup, when switched on in Administration > Backup.
+    "apps.store.middleware.AutoBackupMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -124,7 +126,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+TIME_ZONE = os.environ.get("TIME_ZONE", "Asia/Manila")
 USE_I18N = True
 USE_TZ = True
 
@@ -134,6 +136,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = DATA_DIR / "media"
+# Database backups made from Administration > Backup.
+BACKUP_DIR = Path(os.environ.get("BACKUP_DIR") or DATA_DIR / "backups")
 # The installed system has no separate web server for files, so Django serves
 # static files and uploads itself (see config/urls.py).
 SERVE_FILES = os.environ.get("SERVE_FILES", "False") == "True"
