@@ -71,9 +71,11 @@ def cost_code(value):
 class Label:
     """One printed label. With a batch, the label shows that batch's number and
     the cost code of the batch's own unit cost (so a batch bought at ₱1,250
-    always prints "ruxe", even after the product's cost changes). Without a
-    batch it is the plain product label. The barcode is always the product's
-    barcode, so scanning still finds the product."""
+    always prints "ruxe", even after the product's cost changes) and the
+    selling price fixed on the batch at its first print. Without a batch it is
+    the plain product label. The barcode is always the product's barcode plus
+    the printed price, so scanning still finds the product and the POS can
+    spot an outdated sticker."""
 
     product: object
     batch: object = None
@@ -81,3 +83,15 @@ class Label:
     @property
     def cost_code(self):
         return self.batch.cost_code if self.batch is not None else self.product.cost_code
+
+    @property
+    def price(self):
+        return self.batch.printed_price if self.batch is not None else self.product.selling_price
+
+    @property
+    def barcode_url(self):
+        from django.urls import reverse
+
+        if self.batch is not None:
+            return reverse("inventory:stock_batch_barcode_image", args=[self.batch.pk])
+        return reverse("inventory:product_barcode_image", args=[self.product.pk]) + "?label=1"

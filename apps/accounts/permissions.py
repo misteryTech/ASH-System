@@ -19,12 +19,19 @@ Permission = RolePermission.Permission
 
 # What each permission opens, shown on the Roles & Permissions page.
 DESCRIPTIONS = {
-    Permission.PRODUCTS_VIEW: "Product list and details, print barcode labels.",
+    Permission.PRODUCTS_VIEW: "Product list and details.",
     Permission.INVENTORY_MANAGE: (
         "Add and edit products, receive stock, upload images; manage categories, "
         "brands, manufacturers and suppliers. Includes View products."
     ),
-    Permission.INCOMING_STOCK_VIEW: "Incoming Stock log, batch details and batch labels.",
+    Permission.INCOMING_STOCK_VIEW: (
+        "Incoming Stock log, batch details and batch labels (up to one label per unit received, "
+        "at the price fixed on the batch)."
+    ),
+    Permission.LABELS_REPRINT: (
+        "Reprint labels for a batch (damaged stickers) or relabel its remaining stock at the "
+        "current price, with a reason. Every reprint is logged. Includes Incoming stock."
+    ),
     Permission.COST_MONITOR_VIEW: "Cost Monitor: cost changes and low-margin products.",
     Permission.ACTIVITY_LOG_VIEW: "Inventory Activity Logs: who did what, and when.",
     Permission.POS_SELL: "Point of Sale: sell products, take payment, print receipts. Includes their own sales history.",
@@ -32,6 +39,11 @@ DESCRIPTIONS = {
     Permission.POS_DISCOUNT: (
         "Discount button at the POS: percent or peso amount with a reason, up to the "
         "Max manual discount % in Store Settings (Administrators have no cap)."
+    ),
+    Permission.POS_RETURNS: (
+        "Returns & Exchanges: void a sale on the same day (before the drawer is closed), take back items "
+        "(back to stock or damaged) and refund them, or exchange them for other items. A reason is required; "
+        "stock and the books are updated automatically."
     ),
     Permission.CUSTOMERS_MANAGE: "Customers page: register and edit customers (name, phone, email, address).",
     Permission.CUSTOMERS_VIP: "Make a customer VIP and set their automatic discount %. Includes Register customers.",
@@ -65,6 +77,7 @@ DESCRIPTIONS = {
 # Managing inventory needs the product pages (create/edit lead to them).
 IMPLIED = {
     Permission.INVENTORY_MANAGE: {Permission.PRODUCTS_VIEW},
+    Permission.LABELS_REPRINT: {Permission.INCOMING_STOCK_VIEW},
     Permission.CUSTOMERS_VIP: {Permission.CUSTOMERS_MANAGE},
     Permission.CREDIT_REQUEST: {Permission.CUSTOMERS_MANAGE},
     Permission.CASH_CLOSING_ALL: {Permission.CASH_CLOSING_OWN},
@@ -80,10 +93,12 @@ DEFAULTS = {
     Permission.INVENTORY_MANAGE: {User.Roles.INVENTORY},
     Permission.INCOMING_STOCK_VIEW: {User.Roles.OWNER, User.Roles.CEO, User.Roles.INVENTORY},
     Permission.COST_MONITOR_VIEW: {User.Roles.OWNER, User.Roles.CEO},
+    Permission.LABELS_REPRINT: {User.Roles.OWNER},
     Permission.ACTIVITY_LOG_VIEW: {User.Roles.OWNER, User.Roles.CEO},
     Permission.POS_SELL: {User.Roles.CASHIER},
     Permission.SALES_VIEW: {User.Roles.OWNER, User.Roles.CEO, User.Roles.ACCOUNTING},
     Permission.POS_DISCOUNT: {User.Roles.CASHIER},
+    Permission.POS_RETURNS: {User.Roles.CASHIER},
     Permission.CUSTOMERS_MANAGE: {User.Roles.CASHIER},
     Permission.CUSTOMERS_VIP: set(),  # Administrator only until granted
     Permission.CUSTOMERS_CREDIT: {User.Roles.OWNER, User.Roles.ACCOUNTING},

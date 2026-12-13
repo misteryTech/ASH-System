@@ -52,7 +52,7 @@ def dashboard_view(request):
         from apps.sales.models import Sale
 
         start = timezone.make_aware(datetime.datetime.combine(timezone.localdate(), datetime.time.min))
-        context["my_sales_today"] = Sale.objects.filter(cashier=request.user, created_at__gte=start).aggregate(
+        context["my_sales_today"] = Sale.objects.filter(cashier=request.user, created_at__gte=start, voided_at__isnull=True).aggregate(
             count=Count("id"), revenue=Sum("total"), items=Sum("item_count")
         )
 

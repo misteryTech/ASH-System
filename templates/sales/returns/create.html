@@ -1,0 +1,266 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Return / Exchange · {{ sale.receipt_number }}{% endblock %}
+{% block page_title %}Returns &amp; Exchanges{% endblock %}
+{% block breadcrumb %}<a href="{% url 'sales:return_list' %}">Returns &amp; Exchanges</a></li><li class="breadcrumb-item active">{{ sale.receipt_number }}{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Receipt {{ sale.receipt_number }}
+          {% if sale.is_voided %}<span class="badge bg-danger ms-1">VOIDED</span>{% endif %}
+        </h5>
+        <div class="row mb-1"><div class="col-5 text-muted">Date</div><div class="col-7">{{ sale.created_at|date:"M d, Y g:i A" }}</div></div>
+        <div class="row mb-1"><div class="col-5 text-muted">Cashier</div><div class="col-7">{{ sale.cashier_name|default:"—" }}</div></div>
+        <div class="row mb-1"><div class="col-5 text-muted">Customer</div><div class="col-7">{{ sale.customer_name|default:"Walk-in" }}</div></div>
+        <div class="row mb-1"><div class="col-5 text-muted">Paid by</div><div class="col-7">{{ sale.get_payment_method_display }}{% if sale.payment_reference %} <span class="small font-monospace">({{ sale.payment_reference }})</span>{% endif %}</div></div>
+        {% if sale.discount_amount %}<div class="row mb-1"><div class="col-5 text-muted">Discount</div><div class="col-7">{{ sale.discount_label }} −₱{{ sale.discount_amount|floatformat:"2g" }}</div></div>{% endif %}
+        <div class="row mb-1"><div class="col-5 text-muted">Total paid</div><div class="col-7 fw-bold">₱{{ sale.total|floatformat:"2g" }}</div></div>
+        {% if sale.is_voided %}<div class="alert alert-danger small mt-2 mb-0">Voided {{ sale.voided_at|date:"M d, Y g:i A" }} — {{ sale.void_reason }}</div>{% endif %}
+        <a href="{% url 'sales:receipt' sale.pk %}" class="btn btn-sm btn-outline-secondary mt-2"><i class="bi bi-receipt me-1"></i>View Receipt</a>
+      </div>
+    </div>
+
+    {% if not sale.is_voided %}
+    <div class="card border-danger">
+      <div class="card-body">
+        <h5 class="card-title text-danger"><i class="bi bi-x-octagon me-1"></i>Void Whole Sale</h5>
+        {% if void_blocked %}
+        <p class="small text-muted mb-0"><i class="bi bi-lock me-1"></i>{{ void_blocked }}</p>
+        {% else %}
+        <p class="small text-muted">Cancels the whole receipt: every item goes back to stock and the customer gets ₱{{ sale.total|floatformat:"2g" }} back ({{ sale.get_payment_method_display }}). Same day only.</p>
+        <form method="post" action="{% url 'sales:sale_void' sale.pk %}" data-confirm="Void receipt {{ sale.receipt_number }} and give back ₱{{ sale.total|floatformat:'2g' }}? All items go back to stock." data-confirm-ok="Void sale" data-confirm-variant="danger">
+          {% csrf_token %}
+          <input type="text" name="reason" maxlength="200" class="form-control form-control-sm mb-2" placeholder="Reason for voiding (required)" required>
+          <button type="submit" class="btn btn-sm btn-danger w-100"><i class="bi bi-x-octagon me-1"></i>Void Sale</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if history %}
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Earlier on This Receipt</h5>
+        <ul class="list-unstyled small mb-0">
+          {% for r in history %}
+          <li class="mb-2">
+            <a href="{% url 'sales:return_detail' r.pk %}" class="fw-semibold">{{ r.number }}</a>
+            <span class="badge {% if r.kind == 'VOID' %}bg-danger{% elif r.kind == 'EXCHANGE' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">{{ r.get_kind_display }}</span>
+            <div class="text-muted">{{ r.created_at|date:"M d, Y g:i A" }} · {{ r.processed_by_name }}</div>
+            {% for i in r.items.all %}<div>{% if i.is_replacement %}+{% else %}−{% endif %}{{ i.quantity }} × {{ i.product_name }}</div>{% endfor %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-xl-8">
+    {% if sale.is_voided %}
+    <div class="alert alert-secondary">This sale was voided. Nothing is left to return.</div>
+    {% else %}
+    <form method="post" id="returnForm">
+      {% csrf_token %}
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title">1. Items the Customer Is Returning</h5>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead>
+                <tr><th>Item</th><th class="text-end">Sold</th><th class="text-end">Returned</th><th class="text-end">Paid / unit</th><th style="width:110px">Return qty</th><th style="width:170px">Condition</th></tr>
+              </thead>
+              <tbody>
+                {% for line in lines %}{% with item=line.item %}
+                <tr>
+                  <td>{{ item.product_name }}<div class="small text-muted">{{ item.sku }}</div></td>
+                  <td class="text-end">{{ item.quantity }}</td>
+                  <td class="text-end">{{ item.quantity_returned }}</td>
+                  <td class="text-end text-nowrap">₱{{ line.per_unit|floatformat:"2g" }}</td>
+                  <td>
+                    {% if item.quantity_returnable %}
+                    <input type="number" name="qty_{{ item.pk }}" min="0" max="{{ item.quantity_returnable }}" value="0"
+                           class="form-control form-control-sm js-ret" data-unit="{{ line.per_unit|stringformat:'s' }}"
+                           data-all="{{ line.all_back|stringformat:'s' }}" data-max="{{ item.quantity_returnable }}">
+                    {% else %}<span class="small text-muted">All returned</span>{% endif %}
+                  </td>
+                  <td>
+                    {% if item.quantity_returnable %}
+                    <select name="condition_{{ item.pk }}" class="form-select form-select-sm">
+                      <option value="restock">Good — back to stock</option>
+                      <option value="damaged">Damaged — not for sale</option>
+                    </select>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endwith %}{% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title">2. Replace With Other Items <span class="small text-muted fw-normal">(optional — leave empty for a plain return)</span></h5>
+          <div class="input-group mb-2">
+            <input type="text" id="exchangeSearch" class="form-control" list="exchangeProducts" placeholder="Scan or type a product name / SKU">
+            <button type="button" class="btn btn-outline-primary" id="exchangeAdd"><i class="bi bi-plus-circle me-1"></i>Add</button>
+          </div>
+          <datalist id="exchangeProducts"></datalist>
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Item</th><th class="text-end">Price</th><th style="width:110px">Qty</th><th class="text-end">Amount</th><th></th></tr></thead>
+            <tbody id="exchangeRows"><tr class="text-muted" id="exchangeEmpty"><td colspan="5" class="text-center small py-2">No exchange items.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title">3. Settle</h5>
+          <div class="row text-center g-2 mb-3">
+            <div class="col-4"><div class="border rounded p-2"><div class="small text-muted">Returned items</div><div class="fs-5 fw-bold" id="sumReturned">₱0.00</div></div></div>
+            <div class="col-4"><div class="border rounded p-2"><div class="small text-muted">Exchange items</div><div class="fs-5 fw-bold" id="sumExchange">₱0.00</div></div></div>
+            <div class="col-4"><div class="border rounded p-2" id="diffBox"><div class="small text-muted" id="diffLabel">Difference</div><div class="fs-5 fw-bold" id="sumDiff">₱0.00</div></div></div>
+          </div>
+
+          <div class="row g-2" id="refundFields">
+            <div class="col-md-6">
+              <label class="form-label small mb-1" for="refundMethod">Give the money back by</label>
+              <select name="refund_method" id="refundMethod" class="form-select form-select-sm">
+                {% for value, label in refund_methods %}<option value="{{ value }}" {% if value == sale.payment_method %}selected{% endif %}>{{ label }}{% if value == "CREDIT" %} (lower what they owe){% endif %}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 d-none" id="collectFields">
+            <div class="col-md-4">
+              <label class="form-label small mb-1" for="collectedMethod">Customer pays the difference by</label>
+              <select name="collected_method" id="collectedMethod" class="form-select form-select-sm">
+                <option value="CASH">Cash</option>
+                <option value="E_WALLET">GCash / Maya</option>
+                <option value="CARD">Card</option>
+              </select>
+            </div>
+            <div class="col-md-4" id="tenderedField">
+              <label class="form-label small mb-1" for="amountTendered">Cash received</label>
+              <input type="number" step="0.01" min="0" name="amount_tendered" id="amountTendered" class="form-control form-control-sm">
+              <div class="small text-muted" id="changeNote"></div>
+            </div>
+          </div>
+          <div class="row g-2 mt-1 d-none" id="referenceField">
+            <div class="col-md-6">
+              <label class="form-label small mb-1" for="paymentReference">Transaction / reference no.</label>
+              <input type="text" name="payment_reference" id="paymentReference" maxlength="64" class="form-control form-control-sm">
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <label class="form-label small mb-1" for="reason">Reason</label>
+            <input type="text" name="reason" id="reason" maxlength="200" class="form-control" required
+                   placeholder="e.g. wrong size, defective, customer changed mind" value="{{ post.reason|default:'' }}">
+          </div>
+          <button type="submit" class="btn btn-primary mt-3" id="submitReturn" disabled><i class="bi bi-arrow-left-right me-1"></i><span id="submitLabel">Save Return</span></button>
+        </div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if not sale.is_voided %}
+<script>
+(function () {
+  const products = {{ products_json|safe }};
+  const peso = (v) => "₱" + v.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const list = document.getElementById("exchangeProducts");
+  products.forEach((p) => {
+    const o = document.createElement("option");
+    o.value = `${p.name} · ${p.sku}`;
+    o.label = `₱${p.price} · ${p.stock} in stock`;
+    list.appendChild(o);
+  });
+  const rows = document.getElementById("exchangeRows");
+  const empty = document.getElementById("exchangeEmpty");
+  const search = document.getElementById("exchangeSearch");
+
+  function findProduct(text) {
+    text = (text || "").trim().toLowerCase();
+    const code = text.split("*")[0];
+    return products.find((p) => `${p.name} · ${p.sku}`.toLowerCase() === text || p.sku.toLowerCase() === code || p.code.toLowerCase() === code)
+      || products.find((p) => p.name.toLowerCase() === text);
+  }
+
+  function addProduct() {
+    const p = findProduct(search.value);
+    if (!p) { search.classList.add("is-invalid"); return; }
+    search.classList.remove("is-invalid");
+    const existing = rows.querySelector(`tr[data-id="${p.id}"] input[name="new_qty"]`);
+    if (existing) { existing.value = Math.min(+existing.value + 1, p.stock); }
+    else {
+      const tr = document.createElement("tr");
+      tr.dataset.id = p.id;
+      tr.dataset.price = p.price;
+      tr.innerHTML = `<td>${p.name}<div class="small text-muted">${p.sku} · ${p.stock} in stock</div><input type="hidden" name="new_product" value="${p.id}"></td>
+        <td class="text-end">${peso(+p.price)}</td>
+        <td><input type="number" name="new_qty" min="1" max="${p.stock}" value="1" class="form-control form-control-sm"></td>
+        <td class="text-end js-amount"></td>
+        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger js-remove" title="Remove"><i class="bi bi-x"></i></button></td>`;
+      rows.appendChild(tr);
+    }
+    search.value = "";
+    update();
+  }
+  document.getElementById("exchangeAdd").addEventListener("click", addProduct);
+  search.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addProduct(); } });
+  rows.addEventListener("click", (e) => { if (e.target.closest(".js-remove")) { e.target.closest("tr").remove(); update(); } });
+
+  const form = document.getElementById("returnForm");
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+
+  function update() {
+    let returned = 0, exchange = 0, count = 0;
+    document.querySelectorAll(".js-ret").forEach((input) => {
+      const qty = Math.min(Math.max(parseInt(input.value || "0", 10), 0), +input.dataset.max);
+      if (qty > 0) { count += 1; returned += qty === +input.dataset.max ? +input.dataset.all : Math.round(+input.dataset.unit * qty * 100) / 100; }
+    });
+    rows.querySelectorAll("tr[data-id]").forEach((tr) => {
+      const qty = Math.max(parseInt(tr.querySelector('input[name="new_qty"]').value || "0", 10), 0);
+      const amount = qty * +tr.dataset.price;
+      tr.querySelector(".js-amount").textContent = peso(amount);
+      exchange += amount;
+    });
+    empty.classList.toggle("d-none", !!rows.querySelector("tr[data-id]"));
+    const diff = Math.round((exchange - returned) * 100) / 100;
+    document.getElementById("sumReturned").textContent = peso(returned);
+    document.getElementById("sumExchange").textContent = peso(exchange);
+    document.getElementById("sumDiff").textContent = peso(Math.abs(diff));
+    const label = document.getElementById("diffLabel");
+    const box = document.getElementById("diffBox");
+    const refund = diff < 0, collect = diff > 0;
+    label.textContent = refund ? "Give back to customer" : collect ? "Customer pays" : "Even exchange";
+    box.className = "border rounded p-2 " + (refund ? "border-danger text-danger" : collect ? "border-success text-success" : "");
+    document.getElementById("refundFields").classList.toggle("d-none", !refund);
+    document.getElementById("collectFields").classList.toggle("d-none", !collect);
+    const collectedMethod = document.getElementById("collectedMethod").value;
+    const refundMethod = document.getElementById("refundMethod").value;
+    document.getElementById("tenderedField").classList.toggle("d-none", collectedMethod !== "CASH");
+    const needsRef = (collect && collectedMethod !== "CASH") || (refund && (refundMethod === "E_WALLET" || refundMethod === "CARD"));
+    document.getElementById("referenceField").classList.toggle("d-none", !needsRef);
+    const tendered = parseFloat(document.getElementById("amountTendered").value || "0");
+    document.getElementById("changeNote").textContent = collect && collectedMethod === "CASH" && tendered >= diff ? "Change: " + peso(tendered - diff) : "";
+    const hasExchange = !!rows.querySelector("tr[data-id]");
+    document.getElementById("submitLabel").textContent = hasExchange ? "Save Exchange" : "Save Return";
+    document.getElementById("submitReturn").disabled = count === 0;
+  }
+  update();
+})();
+</script>
+{% endif %}
+{% endblock %}

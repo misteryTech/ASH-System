@@ -102,7 +102,7 @@
               {% if sale.payment_reference %}<dt>Reference no.</dt><dd class="font-monospace">{{ sale.payment_reference }}</dd>{% endif %}
               <dt>Cashier</dt><dd>{{ sale.cashier_name|default:"—" }}</dd>
             </template>
-            <td class="fw-semibold">{{ sale.receipt_number }}</td>
+            <td class="fw-semibold {% if sale.is_voided %}text-decoration-line-through text-muted{% endif %}">{{ sale.receipt_number }}{% if sale.is_voided %} <span class="badge bg-danger" title="{{ sale.void_reason }}">VOID</span>{% endif %}</td>
             <td>{{ sale.created_at|date:"M d, Y g:i A" }}</td>
             {% if see_all %}<td>{{ sale.cashier_name|default:"—" }}</td>{% endif %}
             <td>{{ sale.customer_name|default:"Walk-in" }}{% if sale.discount_type == "VIP" %} <span class="badge bg-warning text-dark">VIP</span>{% endif %}</td>

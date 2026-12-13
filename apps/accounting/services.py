@@ -333,6 +333,49 @@ def post_sale(sale, user=None):
     )
 
 
+def post_sale_return(ret, user=None):
+    """A return or exchange (a void reverses the sale's own entry instead).
+
+    Goods brought back: Dr Sales Returns (value less VAT) + Dr Output VAT.
+    Goods given in exchange: Cr Sales Revenue (less VAT) + Cr Output VAT.
+    Money: Dr the payment account for what the customer paid extra,
+    Cr the refund account (cash, e-wallet, card, or store credit) for
+    what they got back.
+    Cost: Dr Inventory (put back on the shelf) and Dr Inventory Loss
+    (damaged), Cr COGS; and Dr COGS, Cr Inventory for the exchange goods."""
+    found = existing_entry(Source.SALE_RETURN, ret.pk)
+    if found:
+        return found
+    s = AccountingSettings.load()
+    returns_account = s.sales_returns or s.sales_discounts
+    receipt = ret.sale.receipt_number
+    vat_back = vat_portion(ret.returned_total, s)
+    vat_new = vat_portion(ret.replacement_total, s)
+    lines = [
+        (returns_account, ret.returned_total - vat_back, 0, f"Goods returned from {receipt}"),
+        (s.output_vat, vat_back, 0, "VAT on returned goods"),
+        (s.output_vat, 0, vat_new, "VAT on exchange goods"),
+        (s.sales_revenue, 0, ret.replacement_total - vat_new, "Exchange goods"),
+        (s.inventory, ret.cost_restocked, 0, "Returned goods back in stock"),
+        (s.inventory_loss, ret.cost_damaged, 0, "Returned goods damaged"),
+        (s.cost_of_goods_sold, 0, ret.cost_restocked + ret.cost_damaged, "Cost of returned goods"),
+        (s.cost_of_goods_sold, ret.cost_replacement, 0, "FIFO cost of exchange goods"),
+        (s.inventory, 0, ret.cost_replacement, "FIFO cost of exchange goods"),
+    ]
+    if ret.collected_amount:
+        lines.append(
+            (sale_payment_account(ret.collected_method, s), ret.collected_amount, 0, "Customer paid the difference")
+        )
+    if ret.refund_amount:
+        who = f" — {ret.sale.customer_name}" if ret.sale.customer_name else ""
+        lines.append((sale_payment_account(ret.refund_method, s), 0, ret.refund_amount, f"Refund{who}"))
+    return create_entry(
+        date=timezone.localdate(ret.created_at),
+        description=f"{ret.get_kind_display()} {ret.number} (sale {receipt})",
+        lines=lines, source_type=Source.SALE_RETURN, source_id=ret.pk, user=user or ret.processed_by,
+    )
+
+
 def post_credit_payment(payment, user=None):
     """Dr Cash / E-wallet / Card clearing, Cr AR – Store Credit."""
     found = existing_entry(Source.CREDIT_PAYMENT, payment.pk)
@@ -568,10 +611,14 @@ def _day_range(date):
 
 def drawer_summary(cashier, date):
     """What one cashier's drawer should hold at the end of one day."""
-    from apps.sales.models import CreditPayment, Sale
+    from apps.sales.models import CreditPayment, Sale, SaleReturn
 
     start, end = _day_range(date)
-    sales = Sale.objects.filter(cashier=cashier, created_at__gte=start, created_at__lt=end)
+    # Voided sales are gone from the drawer: their money was handed back.
+    sales = Sale.objects.filter(cashier=cashier, created_at__gte=start, created_at__lt=end, voided_at__isnull=True)
+    returns = SaleReturn.objects.filter(processed_by=cashier, created_at__gte=start, created_at__lt=end).exclude(
+        kind=SaleReturn.Kind.VOID
+    )
     payments = CreditPayment.objects.filter(received_by=cashier, created_at__gte=start, created_at__lt=end)
 
     def total(qs, field):
@@ -583,6 +630,17 @@ def drawer_summary(cashier, date):
         Expense.objects.filter(drawer_cashier=cashier, date=date, paid_from=PaidFrom.CASH, status=Expense.Status.POSTED),
         "amount",
     )
+    def moved(method):
+        """(collected on exchanges, refunded) through one payment method."""
+        return (
+            total(returns.filter(collected_method=method), "collected_amount"),
+            total(returns.filter(refund_method=method), "refund_amount"),
+        )
+
+    cash_in, cash_out = moved("CASH")
+    ewallet_in, ewallet_out = moved("E_WALLET")
+    card_in, card_out = moved("CARD")
+    cash_returns = cash_out - cash_in
     ewallet_sales = sales.filter(payment_method="E_WALLET")
     card_sales = sales.filter(payment_method="CARD")
     ewallet_payments = payments.filter(method="E_WALLET")
@@ -598,10 +656,12 @@ def drawer_summary(cashier, date):
         "cash_sales_count": sales.filter(payment_method="CASH").count(),
         "cash_credit_payments": cash_credit,
         "cash_expenses": cash_expenses,
-        "expected_cash": cash_sales + cash_credit - cash_expenses,
-        "ewallet_total": total(ewallet_sales, "total") + total(ewallet_payments, "amount"),
+        "cash_returns": cash_returns,
+        "returns_count": returns.count(),
+        "expected_cash": cash_sales + cash_credit - cash_expenses - cash_returns,
+        "ewallet_total": total(ewallet_sales, "total") + total(ewallet_payments, "amount") + ewallet_in - ewallet_out,
         "ewallet_count": ewallet_sales.count() + ewallet_payments.count(),
-        "card_total": total(card_sales, "total") + total(card_payments, "amount"),
+        "card_total": total(card_sales, "total") + total(card_payments, "amount") + card_in - card_out,
         "card_count": card_sales.count() + card_payments.count(),
         "credit_sales": total(sales.filter(payment_method="CREDIT"), "total"),
         "sale_count": sales.count(),
@@ -642,7 +702,8 @@ def close_cash_drawer(*, cashier, date, counts, user, notes=""):
                 closing = CashClosing.objects.create(
                     cashier=cashier, cashier_name=_name(cashier), date=date,
                     cash_sales=summary["cash_sales"], cash_credit_payments=summary["cash_credit_payments"],
-                    cash_expenses=summary["cash_expenses"], expected_cash=summary["expected_cash"],
+                    cash_expenses=summary["cash_expenses"], cash_returns=summary["cash_returns"],
+                    expected_cash=summary["expected_cash"],
                     counted_cash=counted, difference=difference, denominations=clean_counts,
                     ewallet_total=summary["ewallet_total"], ewallet_count=summary["ewallet_count"],
                     card_total=summary["card_total"], card_count=summary["card_count"],

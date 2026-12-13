@@ -425,3 +425,69 @@ def consume_from_batch(batch, quantity, movement_type, reference="", *, user=Non
     batch.quantity_remaining = locked_batch.quantity_remaining
     batch.product.quantity_on_hand = after
     return cost
+
+
+def return_sold_stock(product, quantity, sale_reference, *, restock=True, user=None, remarks="", request=None):
+    """A customer brings back `quantity` units sold under `sale_reference` (the
+    receipt number). The units go back into the batches they were sold from
+    (newest sale rows first), so stock and FIFO cost stay exact. With
+    restock=False (damaged) nothing goes back on the shelf; the cost is
+    still returned so the books can move it to Inventory Loss.
+
+    Returns the FIFO cost of the returned units. Raises ValueError if more
+    units are returned than were sold under that reference. The books are
+    posted by the caller (sales.returns), which knows the refund."""
+    if not quantity or quantity <= 0:
+        raise ValueError("Quantity must be greater than zero.")
+    with transaction.atomic():
+        locked = _lock_product(product)
+        before = _recompute_on_hand(locked)
+        rows = list(
+            BatchConsumption.objects.select_for_update()
+            .select_related("batch")
+            .filter(product=locked, movement_type=MovementType.SALE, reference=sale_reference)
+            .order_by("-created_at", "-id")
+        )
+        if sum(r.quantity - r.quantity_returned for r in rows) < quantity:
+            raise ValueError(f"Only {sum(r.quantity - r.quantity_returned for r in rows)} unit(s) of {locked.name} can be returned.")
+
+        left, cost, used = quantity, Decimal("0.00"), []
+        for row in rows:
+            if not left:
+                break
+            take = min(left, row.quantity - row.quantity_returned)
+            if take <= 0:
+                continue
+            row.quantity_returned += take
+            row.save(update_fields=["quantity_returned"])
+            if restock:
+                batch = StockBatch.objects.select_for_update().get(pk=row.batch_id)
+                batch.quantity_remaining += take
+                batch.save(update_fields=["quantity_remaining"])
+            cost += row.unit_cost * take
+            used.append(f"{row.batch.batch_number} ×{take}")
+            left -= take
+        after = _recompute_on_hand(locked)
+
+        what = "put back in stock" if restock else "damaged, not put back in stock"
+        details = [f"Customer return ({sale_reference}): {quantity} unit(s), {what}.", f"Batches: {', '.join(used)}."]
+        if remarks:
+            details.append(f"Remarks: {remarks}")
+        record_activity(
+            user=user,
+            action=InventoryActivityLog.Action.CUSTOMER_RETURN,
+            product=locked,
+            quantity_before=before,
+            quantity_changed=quantity if restock else 0,
+            quantity_after=after,
+            reference_type="SALE",
+            reference_id=sale_reference[:100],
+            remarks=" ".join(details),
+            activity_date=datetime.date.today(),
+            request=request,
+        )
+        if restock:
+            notify.stock_level_changed(locked, before, after)
+
+    product.quantity_on_hand = after
+    return cost.quantize(Decimal("0.01"))

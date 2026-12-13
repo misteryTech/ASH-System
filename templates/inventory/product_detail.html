@@ -45,7 +45,6 @@
     </button>
     <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>
     {% endif %}
-    <a href="{% url 'inventory:product_barcode_print' product.pk %}" class="btn btn-outline-dark"><i class="bi bi-upc-scan"></i> Print Barcode</a>
     <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Back to List</a>
   </div>
 </div>
@@ -57,11 +56,9 @@
     Batch <code>{{ just_received.batch_number }}</code> received: {{ just_received.quantity_received }} unit(s) @ ₱{{ just_received.unit_cost|floatformat:"2g" }}
     {% with badge=just_received.cost_badge %}<span class="badge {{ badge.1 }} ms-1">{{ badge.0 }}</span>{% endwith %}
   </div>
-  <form method="get" action="{% url 'inventory:stock_batch_labels_print' just_received.pk %}" target="_blank" class="d-flex gap-2 align-items-center">
-    <label for="receivedLabelQty" class="small mb-0">Labels</label>
-    <input type="number" id="receivedLabelQty" name="qty" min="1" max="200" value="{{ just_received.quantity_received|stringformat:'d' }}" class="form-control form-control-sm" style="width: 80px;">
-    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-upc-scan me-1"></i> Print Batch Labels</button>
-  </form>
+  {% if can.incoming_stock_view and just_received.labels_available %}
+  <a href="{% url 'inventory:stock_batch_detail' just_received.pk %}?labels=1" class="btn btn-sm btn-success"><i class="bi bi-upc-scan me-1"></i> Print Labels for This Batch</a>
+  {% endif %}
 </div>
 {% endif %}
 
@@ -150,19 +147,6 @@
         </form>
         {% endif %}
         {% endif %}
-      </div>
-    </div>
-
-    <!-- Barcode -->
-    <div class="card">
-      <div class="card-body text-center">
-        <h5 class="card-title text-start">Barcode</h5>
-        <img src="{% url 'inventory:product_barcode_image' product.pk %}" alt="Barcode" class="img-fluid">
-        <form method="get" action="{% url 'inventory:product_barcode_print' product.pk %}" target="_blank" class="d-flex gap-2 justify-content-center align-items-center mt-2">
-          <label for="printQty" class="form-label small mb-0">Qty</label>
-          <input type="number" id="printQty" name="qty" min="1" max="200" value="1" class="form-control form-control-sm" style="width: 70px;">
-          <button type="submit" class="btn btn-sm btn-outline-dark">Print Labels</button>
-        </form>
       </div>
     </div>
 
@@ -306,7 +290,8 @@
                     <td><span class="badge {{ b.status_badge_class }}">{{ b.status }}</span></td>
                     <td class="text-end">
                       {% if can.incoming_stock_view %}
-                      <a href="{% url 'inventory:stock_batch_labels_print' b.pk %}?qty={% if b.quantity_remaining %}{{ b.quantity_remaining }}{% else %}1{% endif %}" target="_blank" class="btn btn-sm btn-outline-dark" title="Print labels for this batch"><i class="bi bi-upc-scan"></i></a>
+                      <a href="{% url 'inventory:stock_batch_detail' b.pk %}?labels=1" class="btn btn-sm btn-outline-dark" title="Labels: {{ b.labels_printed }} of {{ b.quantity_received }} printed{% if b.label_price is not None %} at ₱{{ b.label_price|floatformat:'2g' }}{% endif %}"><i class="bi bi-upc-scan"></i></a>
+                      {% if b.label_price_outdated and b.quantity_remaining %}<div><span class="badge bg-warning text-dark" title="Stickers show ₱{{ b.label_price|floatformat:'2g' }}; price is now ₱{{ product.selling_price|floatformat:'2g' }}">Old label price</span></div>{% endif %}
                       {% endif %}
                     </td>
                   </tr>

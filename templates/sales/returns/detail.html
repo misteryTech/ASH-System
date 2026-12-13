@@ -1,0 +1,81 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}{{ ret.get_kind_display }} {{ ret.number }}{% endblock %}
+{% block page_title %}Returns &amp; Exchanges{% endblock %}
+{% block breadcrumb %}<a href="{% url 'sales:return_list' %}">Returns &amp; Exchanges</a></li><li class="breadcrumb-item active">{{ ret.number }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .receipt { max-width: 380px; margin: 0 auto; font-family: "Courier New", monospace; font-size: .9rem; }
+  .receipt hr { border-top: 1px dashed #333; opacity: 1; margin: .6rem 0; }
+  .receipt .row-line { display: flex; justify-content: space-between; gap: .5rem; }
+  .receipt img.store-icon { height: 56px; width: 56px; object-fit: contain; }
+  @media print {
+    #header, #sidebar, .pagetitle, .no-print, #footer, .back-to-top, .alert { display: none !important; }
+    #main { margin: 0 !important; padding: 0 !important; }
+    .card { border: 0 !important; box-shadow: none !important; }
+    body { background: #fff; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-center gap-2 mb-3 no-print flex-wrap">
+  <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print Slip</button>
+  <a href="{% url 'sales:receipt' ret.sale.pk %}" class="btn btn-outline-secondary"><i class="bi bi-receipt me-1"></i>Original Receipt</a>
+  {% if can.pos_returns and not ret.sale.is_voided %}<a href="{% url 'sales:return_create' ret.sale.pk %}" class="btn btn-outline-primary">Return More From This Sale</a>{% endif %}
+  <a href="{% url 'sales:return_list' %}" class="btn btn-outline-secondary">Returns &amp; Exchanges</a>
+</div>
+
+<div class="card">
+  <div class="card-body pt-4">
+    <div class="receipt">
+      <div class="text-center">
+        <img class="store-icon mb-1" src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="">
+        <div class="fw-bold fs-5">{{ store.name }}</div>
+        <div>{% if ret.kind == "VOID" %}VOID SLIP{% elif ret.kind == "EXCHANGE" %}EXCHANGE SLIP{% else %}RETURN SLIP{% endif %}</div>
+      </div>
+      <hr>
+      <div class="row-line"><span>Slip No.</span><span>{{ ret.number }}</span></div>
+      <div class="row-line"><span>Original receipt</span><span>{{ ret.sale.receipt_number }}</span></div>
+      <div class="row-line"><span>Date</span><span>{{ ret.created_at|date:"M d, Y g:i A" }}</span></div>
+      <div class="row-line"><span>Processed by</span><span>{{ ret.processed_by_name|default:"—" }}</span></div>
+      {% if ret.sale.customer_name %}<div class="row-line"><span>Customer</span><span>{{ ret.sale.customer_name }}</span></div>{% endif %}
+      <hr>
+      <div class="fw-bold">RETURNED</div>
+      {% for item in ret.items.all %}{% if not item.is_replacement %}
+      <div>{{ item.product_name }}{% if not item.restocked %} <span class="small">(damaged)</span>{% endif %}</div>
+      <div class="row-line text-muted"><span>{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}</span><span class="text-dark">−₱{{ item.line_total|floatformat:"2g" }}</span></div>
+      {% endif %}{% endfor %}
+      <div class="row-line fw-semibold"><span>Returned value</span><span>₱{{ ret.returned_total|floatformat:"2g" }}</span></div>
+      {% if ret.replacement_total %}
+      <hr>
+      <div class="fw-bold">GIVEN IN EXCHANGE</div>
+      {% for item in ret.items.all %}{% if item.is_replacement %}
+      <div>{{ item.product_name }}</div>
+      <div class="row-line text-muted"><span>{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}</span><span class="text-dark">₱{{ item.line_total|floatformat:"2g" }}</span></div>
+      {% endif %}{% endfor %}
+      <div class="row-line fw-semibold"><span>Exchange value</span><span>₱{{ ret.replacement_total|floatformat:"2g" }}</span></div>
+      {% endif %}
+      <hr>
+      {% if ret.refund_amount %}
+      <div class="row-line fw-bold fs-6"><span>REFUND</span><span>₱{{ ret.refund_amount|floatformat:"2g" }}</span></div>
+      <div class="row-line"><span>Refunded by</span><span>{{ ret.get_refund_method_display }}</span></div>
+      {% elif ret.collected_amount %}
+      <div class="row-line fw-bold fs-6"><span>CUSTOMER PAID</span><span>₱{{ ret.collected_amount|floatformat:"2g" }}</span></div>
+      <div class="row-line"><span>{{ ret.get_collected_method_display }}</span><span>₱{% if ret.amount_tendered %}{{ ret.amount_tendered|floatformat:"2g" }}{% else %}{{ ret.collected_amount|floatformat:"2g" }}{% endif %}</span></div>
+      {% if ret.change_due %}<div class="row-line"><span>Change</span><span>₱{{ ret.change_due|floatformat:"2g" }}</span></div>{% endif %}
+      {% else %}
+      <div class="row-line fw-bold"><span>Even exchange</span><span>₱0.00</span></div>
+      {% endif %}
+      {% if ret.payment_reference %}<div class="row-line"><span>Ref. No.</span><span>{{ ret.payment_reference }}</span></div>{% endif %}
+      <div class="small mt-1">Reason: {{ ret.reason }}</div>
+      <div class="mt-4 pt-3 text-center small" style="border-top: 1px dashed #999;">
+        <div style="border-bottom: 1px solid #333; height: 2.2rem;"></div>
+        Customer signature
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

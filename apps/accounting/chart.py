@@ -20,6 +20,7 @@ DEFAULT_ACCOUNTS = [
     ("3100", "Retained Earnings", "EQUITY", "CREDIT", ""),
     ("4010", "Sales Revenue", "REVENUE", "CREDIT", ""),
     ("4020", "Sales Discounts", "REVENUE", "DEBIT", "Contra-revenue: manual and VIP discounts."),
+    ("4040", "Sales Returns", "REVENUE", "DEBIT", "Contra-revenue: goods customers returned or exchanged."),
     ("4030", "Cash Over/Short Income", "REVENUE", "CREDIT", "Cash counted above what was expected."),
     ("5010", "Cost of Goods Sold", "EXPENSE", "DEBIT", "FIFO cost of the units sold."),
     ("5020", "Inventory Loss/Damage", "EXPENSE", "DEBIT", "Damaged, expired or lost stock."),
@@ -53,6 +54,7 @@ DEFAULT_MAPPING = {
     "cost_of_goods_sold": "5010",
     "inventory_loss": "5020",
     "cash_short": "6070",
+    "sales_returns": "4040",
 }
 
 
@@ -77,10 +79,19 @@ def seed_chart(Account, AccountingSettings):
         created += was_created
         by_code[code] = account
 
+    # Older migrations pass a settings model without the newer fields.
+    fields = {f.name for f in AccountingSettings._meta.get_fields()}
+    mapping = {field: by_code[code] for field, code in DEFAULT_MAPPING.items() if field in fields}
     settings_created = False
-    if not AccountingSettings.objects.filter(pk=1).exists():
-        AccountingSettings.objects.create(
-            pk=1, **{field: by_code[code] for field, code in DEFAULT_MAPPING.items()}
-        )
+    existing = AccountingSettings.objects.filter(pk=1).first()
+    if existing is None:
+        AccountingSettings.objects.create(pk=1, **mapping)
         settings_created = True
+    else:
+        # Fill mapping fields added after the store was set up.
+        blank = [field for field in mapping if getattr(existing, f"{field}_id") is None]
+        for field in blank:
+            setattr(existing, field, mapping[field])
+        if blank:
+            existing.save(update_fields=blank)
     return created, settings_created

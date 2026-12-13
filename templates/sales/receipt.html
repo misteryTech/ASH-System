@@ -25,7 +25,14 @@
   <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print Receipt</button>
   {% if can.pos_sell %}<a href="{% url 'sales:pos' %}" class="btn btn-success"><i class="bi bi-plus-circle me-1"></i>New Sale</a>{% endif %}
   <a href="{% url 'sales:sale_list' %}" class="btn btn-outline-secondary">Sales History</a>
+  {% if can.pos_returns %}<a href="{% url 'sales:return_create' sale.pk %}" class="btn btn-outline-danger"><i class="bi bi-arrow-left-right me-1"></i>{% if sale.is_voided %}Returns{% else %}Void / Return / Exchange{% endif %}</a>{% endif %}
 </div>
+{% if sale.is_voided %}
+<div class="alert alert-danger text-center no-print"><i class="bi bi-x-octagon me-1"></i>This sale was <strong>voided</strong> on {{ sale.voided_at|date:"M d, Y g:i A" }}: {{ sale.void_reason }}</div>
+{% elif sale.returns.exists %}
+<div class="alert alert-warning text-center no-print"><i class="bi bi-arrow-left-right me-1"></i>Items from this sale were returned or exchanged:
+  {% for r in sale.returns.all %}<a href="{% url 'sales:return_detail' r.pk %}" class="alert-link">{{ r.number }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+{% endif %}
 
 <div class="card">
   <div class="card-body pt-4">
@@ -34,6 +41,7 @@
         <img class="store-icon mb-1" src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="">
         <div class="fw-bold fs-5">{{ store.name }}</div>
         <div>OFFICIAL RECEIPT</div>
+        {% if sale.is_voided %}<div class="fw-bold fs-5">*** VOIDED ***</div>{% endif %}
       </div>
       <hr>
       <div class="row-line"><span>Receipt No.</span><span>{{ sale.receipt_number }}</span></div>

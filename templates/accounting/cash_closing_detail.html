@@ -26,6 +26,7 @@
             <tr><td>Cash sales</td><td class="text-end">{{ closing.cash_sales|peso }}</td></tr>
             <tr><td>+ Cash credit payments</td><td class="text-end">{{ closing.cash_credit_payments|peso }}</td></tr>
             <tr><td>− Cash expenses from the drawer</td><td class="text-end">{{ closing.cash_expenses|peso }}</td></tr>
+            {% if closing.cash_returns %}<tr><td>− Cash refunds for returns / exchanges</td><td class="text-end">{{ closing.cash_returns|peso }}</td></tr>{% endif %}
             <tr class="fw-semibold"><td>Expected cash</td><td class="text-end">{{ closing.expected_cash|peso }}</td></tr>
             <tr class="fw-semibold"><td>Counted cash</td><td class="text-end">{{ closing.counted_cash|peso }}</td></tr>
             <tr class="fw-bold {% if closing.difference > 0 %}text-success{% elif closing.difference < 0 %}text-danger{% endif %}"><td>Over / (short)</td><td class="text-end">{{ closing.difference|peso }}</td></tr>

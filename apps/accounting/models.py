@@ -104,6 +104,10 @@ class AccountingSettings(models.Model):
     cost_of_goods_sold = models.ForeignKey(Account, models.PROTECT, related_name="+", verbose_name="Cost of goods sold")
     inventory_loss = models.ForeignKey(Account, models.PROTECT, related_name="+", verbose_name="Inventory loss / damage")
     cash_short = models.ForeignKey(Account, models.PROTECT, related_name="+", verbose_name="Cash short (expense)")
+    # Added later, so blank on old installs until the migration fills it.
+    sales_returns = models.ForeignKey(
+        Account, models.PROTECT, related_name="+", verbose_name="Sales returns", null=True, blank=True
+    )
 
     vat_registered = models.BooleanField(
         "VAT registered", default=False,
@@ -130,7 +134,7 @@ class AccountingSettings(models.Model):
     MAPPING_FIELDS = [
         "cash_on_hand", "cash_in_bank", "ewallet_clearing", "card_clearing", "receivable_credit", "inventory",
         "payable", "output_vat", "owner_capital", "owner_drawings", "retained_earnings", "sales_revenue",
-        "sales_discounts", "cash_over", "cost_of_goods_sold", "inventory_loss", "cash_short",
+        "sales_discounts", "cash_over", "cost_of_goods_sold", "inventory_loss", "cash_short", "sales_returns",
     ]
 
     class Meta:
@@ -198,6 +202,7 @@ class PeriodReopenLog(models.Model):
 class JournalEntry(models.Model):
     class SourceType(models.TextChoices):
         SALE = "SALE", "Sale"
+        SALE_RETURN = "SALE_RETURN", "Sale return / exchange"
         CREDIT_PAYMENT = "CREDIT_PAYMENT", "Credit payment"
         STOCK_RECEIPT = "STOCK_RECEIPT", "Stock receipt"
         STOCK_LOSS = "STOCK_LOSS", "Stock loss"
@@ -492,6 +497,9 @@ class CashClosing(models.Model):
     cash_sales = models.DecimalField(max_digits=14, decimal_places=2, default=ZERO)
     cash_credit_payments = models.DecimalField(max_digits=14, decimal_places=2, default=ZERO)
     cash_expenses = models.DecimalField(max_digits=14, decimal_places=2, default=ZERO)
+    # Returns / exchanges: cash paid back to customers less cash collected on
+    # dearer exchanges (positive = cash went out of the drawer).
+    cash_returns = models.DecimalField(max_digits=14, decimal_places=2, default=ZERO)
     expected_cash = models.DecimalField(max_digits=14, decimal_places=2)
     counted_cash = models.DecimalField(max_digits=14, decimal_places=2)
     difference = models.DecimalField(max_digits=14, decimal_places=2)  # counted - expected

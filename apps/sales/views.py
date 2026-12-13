@@ -28,7 +28,7 @@ from apps.store.models import StoreSettings
 
 from . import counter_orders, credit_requests, customer_log
 from .forms import CreditPaymentForm, CustomerForm
-from .models import CounterOrder, CreditLimitRequest, Customer, Sale
+from .models import CounterOrder, CreditLimitRequest, Customer, Sale, SaleReturn
 from .services import SaleError, create_sale, record_credit_payment, unit_price
 
 
@@ -246,10 +246,12 @@ def sale_list_view(request):
             | Q(payment_reference__icontains=query.replace(" ", ""))
         ).distinct()
 
-    stats = sales.aggregate(
+    # Voided sales stay in the list (marked VOID) but not in the totals.
+    stats = sales.filter(voided_at__isnull=True).aggregate(
         count=Count("id"), revenue=Sum("total"), items=Sum("item_count"), cost=Sum("cost_total"),
         discounts=Sum("discount_amount"),
     )
+    stats["voided"] = sales.filter(voided_at__isnull=False).count()
     stats["revenue"] = stats["revenue"] or Decimal("0.00")
     stats["profit"] = stats["revenue"] - (stats["cost"] or Decimal("0.00"))
 
@@ -313,7 +315,8 @@ def _customer_form(request, customer=None):
 @permission_required(Permission.CUSTOMERS_MANAGE)
 def customer_list_view(request):
     customers = Customer.objects.select_related("created_by").annotate(
-        purchases=Count("sales"), total_spent=Sum("sales__total")
+        purchases=Count("sales", filter=Q(sales__voided_at__isnull=True)),
+        total_spent=Sum("sales__total", filter=Q(sales__voided_at__isnull=True))
     )
     query = request.GET.get("q", "").strip()
     vip = request.GET.get("vip", "")
@@ -558,9 +561,16 @@ def credit_history_view(request, pk):
     and credit purchases (an HTML fragment loaded into the modal)."""
     customer = get_object_or_404(Customer, pk=pk)
     payments = customer.credit_payments.order_by("-created_at", "-pk")
-    charges = customer.sales.filter(payment_method=Sale.PaymentMethod.CREDIT).order_by("-created_at", "-pk")
+    charges = customer.sales.filter(payment_method=Sale.PaymentMethod.CREDIT, voided_at__isnull=True).order_by("-created_at", "-pk")
     paid = payments.aggregate(total=Sum("amount"), count=Count("id"))
     charged = charges.aggregate(total=Sum("total"), count=Count("id"))
+    # Returns refunded onto the account count against what was charged.
+    credit_returns = SaleReturn.objects.filter(sale__customer=customer, refund_method=Sale.PaymentMethod.CREDIT).exclude(
+        kind=SaleReturn.Kind.VOID
+    ).order_by("-created_at")
+    returned = credit_returns.aggregate(total=Sum("refund_amount"))["total"]
+    if returned:
+        charged["total"] = (charged["total"] or Decimal("0.00")) - returned
     return render(
         request,
         "sales/includes/credit_history.html",
@@ -571,6 +581,7 @@ def credit_history_view(request, pk):
             "paid": paid,
             "charged": charged,
             "last_payment": payments.first(),
+            "credit_returns": credit_returns[:100],
             "can_see_receipts": _can_see_all_sales(request),
         },
     )

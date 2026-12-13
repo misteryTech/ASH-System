@@ -130,6 +130,13 @@ class Sale(models.Model):
     # Store credit sales: what the customer owed right after this sale.
     credit_balance_after = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Void: the whole sale was cancelled (same day only; see returns.py). A
+    # voided sale stays on record but no longer counts in sales totals.
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    void_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -152,6 +159,10 @@ class Sale(models.Model):
         return self.total - self.cost_total
 
     @property
+    def is_voided(self):
+        return self.voided_at is not None
+
+    @property
     def discount_label(self):
         if self.discount_type == self.DiscountType.NONE:
             return ""
@@ -171,15 +182,98 @@ class SaleItem(models.Model):
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
     line_total = models.DecimalField(max_digits=14, decimal_places=2)
     cost_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # Brought back by the customer (return / exchange / void) and the money
+    # credited for them, so a line is never returned or refunded twice.
+    quantity_returned = models.PositiveIntegerField(default=0)
+    amount_returned = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(quantity__gt=0), name="saleitem_qty_gt_0"),
+            models.CheckConstraint(
+                condition=models.Q(quantity_returned__lte=models.F("quantity")), name="saleitem_returned_lte_qty"
+            ),
         ]
 
     def __str__(self):
         return f"{self.quantity} × {self.product_name}"
+
+    @property
+    def quantity_returnable(self):
+        return self.quantity - self.quantity_returned
+
+
+class SaleReturn(models.Model):
+    """A void, return or exchange against one sale. Created only by
+    sales.returns, which also moves the stock and posts the books in the
+    same transaction."""
+
+    class Kind(models.TextChoices):
+        VOID = "VOID", "Void"
+        RETURN = "RETURN", "Return"
+        EXCHANGE = "EXCHANGE", "Exchange"
+
+    number = models.CharField(max_length=32, unique=True, null=True, blank=True)  # RT-YYYYMMDD-<id>
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="returns")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    reason = models.CharField(max_length=200)
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    processed_by_name = models.CharField(max_length=150, blank=True)
+    # Value of the items brought back (their share of what was paid) and of the
+    # items given in exchange (today's prices).
+    returned_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    replacement_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # Money back to the customer, and how (Sale.PaymentMethod value).
+    refund_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    refund_method = models.CharField(max_length=10, choices=Sale.PaymentMethod.choices, blank=True)
+    # Money the customer paid for a dearer exchange, and how.
+    collected_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    collected_method = models.CharField(max_length=10, choices=Sale.PaymentMethod.choices, blank=True)
+    payment_reference = models.CharField(max_length=64, blank=True)
+    amount_tendered = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    change_due = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # FIFO cost: returned units put back on the shelf / damaged / given out.
+    cost_restocked = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    cost_damaged = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    cost_replacement = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["created_at"]), models.Index(fields=["processed_by", "created_at"])]
+
+    def __str__(self):
+        return self.number or f"Return #{self.pk}"
+
+    @property
+    def net_amount(self):
+        """+ the customer paid more, − the customer got money back."""
+        return self.collected_amount - self.refund_amount
+
+
+class SaleReturnItem(models.Model):
+    sale_return = models.ForeignKey(SaleReturn, on_delete=models.CASCADE, related_name="items")
+    # Returned lines point at the sale line; replacement lines have none.
+    sale_item = models.ForeignKey(SaleItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    product = models.ForeignKey("inventory.Product", on_delete=models.PROTECT, related_name="+")
+    product_name = models.CharField(max_length=200)
+    sku = models.CharField(max_length=64)
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+    line_total = models.DecimalField(max_digits=14, decimal_places=2)
+    cost_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    is_replacement = models.BooleanField(default=False)
+    restocked = models.BooleanField(default=True)  # returned lines: back on the shelf, or damaged
+
+    class Meta:
+        ordering = ["is_replacement", "id"]
+        constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="salereturnitem_qty_gt_0")]
+
+    def __str__(self):
+        return f"{'+' if self.is_replacement else '−'}{self.quantity} × {self.product_name}"
 
 
 class CreditPayment(models.Model):

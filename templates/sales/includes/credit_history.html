@@ -71,6 +71,15 @@
           {% empty %}
           <tr><td colspan="5" class="text-center text-muted py-4">No credit purchases yet.</td></tr>
           {% endfor %}
+          {% for r in credit_returns %}
+          <tr class="table-success">
+            <td class="small text-nowrap">{{ r.created_at|date:"M d, Y" }}<div class="text-muted">{{ r.created_at|date:"g:i A" }}</div></td>
+            <td class="small"><a href="{% url 'sales:return_detail' r.pk %}">{{ r.number }}</a><div class="text-muted">{{ r.get_kind_display }} of {{ r.sale.receipt_number }}</div></td>
+            <td class="text-end">—</td>
+            <td class="text-end text-success fw-semibold text-nowrap">−₱{{ r.refund_amount|floatformat:"2g" }}</td>
+            <td></td>
+          </tr>
+          {% endfor %}
         </tbody>
         {% if charges %}
         <tfoot><tr class="fw-bold"><td colspan="3">Total</td><td class="text-end text-danger">₱{{ charged.total|floatformat:"2g" }}</td><td></td></tr></tfoot>

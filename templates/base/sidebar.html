@@ -161,13 +161,6 @@
           </a>
         </li>
         {% endif %}
-        {% if can.products_view %}
-        <li>
-          <a href="{% url 'inventory:barcode_bulk_select' %}" class="{% if 'barcode' in un %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Print Barcodes</span>
-          </a>
-        </li>
-        {% endif %}
       </ul>
     </li><!-- End Inventory Nav -->
     {% endif %}
@@ -200,6 +193,13 @@
         <li>
           <a href="{% url 'sales:sale_list' %}" class="{% if un == 'sale_list' or un == 'receipt' %}active{% endif %}">
             <i class="bi bi-circle"></i><span>{% if can.sales_view %}Sales History{% else %}My Sales{% endif %}</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.pos_returns or can.sales_view %}
+        <li>
+          <a href="{% url 'sales:return_list' %}" class="{% if un == 'return_list' or un == 'return_create' or un == 'return_detail' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Returns &amp; Exchanges</span>
           </a>
         </li>
         {% endif %}

@@ -119,14 +119,9 @@
 <!-- Batches -->
 <div class="card">
   <div class="card-body">
-    <form method="post" action="{% url 'inventory:stock_batch_labels_bulk_print' %}" target="_blank" id="bulkLabelForm">
-    {% csrf_token %}
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h5 class="card-title">Batches Received</h5>
-      <div class="d-flex align-items-center gap-2">
-        <span class="small text-muted">Enter label quantities in the <strong>Labels</strong> column, then</span>
-        <button type="submit" class="btn btn-sm btn-outline-dark"><i class="bi bi-upc-scan me-1"></i> Print Selected Labels</button>
-      </div>
+      <span class="small text-muted"><i class="bi bi-upc-scan me-1"></i>Labels are printed per batch: click a batch's <strong>Labels</strong> status to open its Labels window.</span>
     </div>
     <div class="table-responsive">
       <table class="table table-hover align-middle">
@@ -143,7 +138,7 @@
             <th class="text-end">Total Cost</th>
             <th>Status</th>
             <th>Received By</th>
-            <th style="width: 90px;">Labels</th>
+            <th style="width: 100px;">Labels</th>
           </tr>
         </thead>
         <tbody>
@@ -177,7 +172,13 @@
             <td class="text-end text-nowrap">₱{{ b.total_cost|floatformat:"2g" }}</td>
             <td><span class="badge {{ b.status_badge_class }}">{{ b.status }}</span></td>
             <td>{{ b.received_by|default:"—" }}</td>
-            <td><input type="number" name="qty_{{ b.pk }}" min="0" max="200" value="0" class="form-control form-control-sm" aria-label="Labels for {{ b.batch_number }}"></td>
+            <td>
+              <a href="{% url 'inventory:stock_batch_detail' b.pk %}?labels=1" class="btn btn-sm {% if b.labels_available %}btn-outline-dark{% else %}btn-light border{% endif %} text-nowrap" title="Open this batch's Labels window">
+                <i class="bi {% if b.labels_available %}bi-upc-scan{% else %}bi-lock{% endif %} me-1"></i>{{ b.labels_printed }}/{{ b.quantity_received }}
+              </a>
+              <div class="small text-muted text-nowrap">{% if b.labels_available %}{{ b.labels_available }} left{% else %}all printed{% endif %}</div>
+              {% if b.label_price_outdated and b.quantity_remaining %}<div><span class="badge bg-warning text-dark" title="Stickers show ₱{{ b.label_price|floatformat:'2g' }}; price is now ₱{{ b.product.selling_price|floatformat:'2g' }}">Old price</span></div>{% endif %}
+            </td>
           </tr>
           {% empty %}
           <tr><td colspan="12" class="text-center text-muted py-4">No batches match these filters.</td></tr>
@@ -185,7 +186,6 @@
         </tbody>
       </table>
     </div>
-    </form>
 
     {% if page_obj.paginator.num_pages > 1 %}
     <nav>

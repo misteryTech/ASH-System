@@ -43,7 +43,7 @@ def low_stock_rows(products=None, limit=None):
     ids = [p.pk for p in products]
     since = timezone.now() - datetime.timedelta(days=SALES_WINDOW_DAYS)
     sold = dict(
-        SaleItem.objects.filter(product_id__in=ids, sale__created_at__gte=since)
+        SaleItem.objects.filter(product_id__in=ids, sale__created_at__gte=since, sale__voided_at__isnull=True)
         .values("product_id").annotate(total=Sum("quantity")).values_list("product_id", "total")
     )
     last_batches = {}

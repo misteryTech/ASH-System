@@ -1,0 +1,78 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Returns &amp; Exchanges{% endblock %}
+{% block page_title %}Returns &amp; Exchanges{% endblock %}
+{% block breadcrumb %}Returns &amp; Exchanges{% endblock %}
+
+{% block content %}
+{% if can_process %}
+<div class="card">
+  <div class="card-body">
+    <h5 class="card-title"><i class="bi bi-arrow-left-right me-1"></i>Void, Return or Exchange</h5>
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label for="receipt" class="form-label small mb-1">Receipt number (type or scan from the customer's receipt)</label>
+        <input type="text" id="receipt" name="receipt" value="{{ receipt }}" class="form-control {% if found_error %}is-invalid{% endif %}" placeholder="OR-20261213-000123" autofocus required>
+        {% if found_error %}<div class="invalid-feedback">{{ found_error }}</div>{% endif %}
+      </div>
+      <div class="col-md-3"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search me-1"></i>Find Sale</button></div>
+    </form>
+    <p class="small text-muted mt-2 mb-0">
+      <strong>Void</strong>: cancel the whole sale, same day only. <strong>Return</strong>: take items back and refund them.
+      <strong>Exchange</strong>: take items back and give other items; the customer pays or gets back the difference.
+      Stock and the books are updated automatically.
+    </p>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <h5 class="card-title">{% if see_all %}All Returns &amp; Exchanges{% else %}My Returns &amp; Exchanges{% endif %}</h5>
+      <form method="get" class="d-flex gap-2">
+        <select name="kind" class="form-select form-select-sm" style="width: 140px;" onchange="this.form.submit()">
+          <option value="">All types</option>
+          {% for value, label in kinds %}<option value="{{ value }}" {% if kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Slip, receipt or customer">
+        <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-search"></i></button>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr><th>Slip No.</th><th>Date</th><th>Type</th><th>Receipt</th><th>Customer</th><th>Items</th><th class="text-end">Refund</th><th class="text-end">Paid in</th>{% if see_all %}<th>By</th>{% endif %}<th></th></tr>
+        </thead>
+        <tbody>
+          {% for r in page_obj %}
+          <tr>
+            <td class="fw-semibold">{{ r.number }}</td>
+            <td class="text-nowrap">{{ r.created_at|date:"M d, Y g:i A" }}</td>
+            <td><span class="badge {% if r.kind == 'VOID' %}bg-danger{% elif r.kind == 'EXCHANGE' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">{{ r.get_kind_display }}</span></td>
+            <td>{{ r.sale.receipt_number }}</td>
+            <td>{{ r.sale.customer_name|default:"Walk-in" }}</td>
+            <td class="small">{% for i in r.items.all %}<div>{% if i.is_replacement %}+{% else %}−{% endif %}{{ i.quantity }} × {{ i.product_name }}</div>{% endfor %}</td>
+            <td class="text-end text-danger">{% if r.refund_amount %}₱{{ r.refund_amount|floatformat:"2g" }}<div class="small text-muted">{{ r.get_refund_method_display }}</div>{% else %}—{% endif %}</td>
+            <td class="text-end text-success">{% if r.collected_amount %}₱{{ r.collected_amount|floatformat:"2g" }}<div class="small text-muted">{{ r.get_collected_method_display }}</div>{% else %}—{% endif %}</td>
+            {% if see_all %}<td>{{ r.processed_by_name|default:"—" }}</td>{% endif %}
+            <td class="text-end"><a href="{% url 'sales:return_detail' r.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-receipt"></i> Slip</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="10" class="text-center text-muted py-4">No returns or exchanges yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

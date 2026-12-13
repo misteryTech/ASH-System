@@ -290,6 +290,40 @@ def sale_completed(sale, label_mismatches=()):
     )
 
 
+def sale_returned(ret):
+    """Void, return or exchange: tell the Owner / Administrators what came back
+    and how much money moved."""
+    sale = ret.sale
+    back = [i for i in ret.items.all() if not i.is_replacement]
+    given = [i for i in ret.items.all() if i.is_replacement]
+    who = ret.processed_by_name or "A cashier"
+    parts = []
+    if ret.kind == ret.Kind.VOID:
+        title = f"Sale {sale.receipt_number} voided: {_peso(sale.total)}"
+        parts.append(f"{who} voided receipt {sale.receipt_number} ({_peso(sale.total)}, {sale.get_payment_method_display()}).")
+    else:
+        title = f"{ret.get_kind_display()} {ret.number} on {sale.receipt_number}"
+        shown = ", ".join(f"{i.quantity}× {i.product_name}{'' if i.restocked else ' (damaged)'}" for i in back[:3])
+        parts.append(f"{who} took back {shown} worth {_peso(ret.returned_total)}.")
+        if given:
+            parts.append("Gave in exchange: " + ", ".join(f"{i.quantity}× {i.product_name}" for i in given[:3]) + f" ({_peso(ret.replacement_total)}).")
+    if ret.refund_amount:
+        method = dict(ret._meta.get_field("refund_method").choices).get(ret.refund_method, ret.refund_method)
+        parts.append(f"Refunded {_peso(ret.refund_amount)} — {method}.")
+    if ret.collected_amount:
+        method = dict(ret._meta.get_field("collected_method").choices).get(ret.collected_method, ret.collected_method)
+        parts.append(f"Customer paid {_peso(ret.collected_amount)} more — {method}.")
+    parts.append(f'Reason: "{ret.reason}".')
+    notify_admins(
+        category=Category.SALE,
+        level=Level.WARNING,
+        title=title,
+        message=" ".join(parts),
+        url=reverse("sales:return_detail", args=[ret.pk]),
+        exclude=ret.processed_by,
+    )
+
+
 # ---------- User events ----------
 
 

@@ -15,11 +15,7 @@
     <span class="text-muted"><a href="{% url 'inventory:product_detail' batch.product.pk %}">{{ batch.product.name }}</a> · SKU <code>{{ batch.product.sku }}</code></span>
   </div>
   <div class="d-flex gap-2 align-items-center flex-wrap">
-    <form method="get" action="{% url 'inventory:stock_batch_labels_print' batch.pk %}" target="_blank" class="d-flex gap-2 align-items-center">
-      <label for="batchLabelQty" class="small mb-0">Labels</label>
-      <input type="number" id="batchLabelQty" name="qty" min="1" max="200" value="{% if batch.quantity_remaining %}{{ batch.quantity_remaining }}{% else %}1{% endif %}" class="form-control form-control-sm" style="width: 80px;">
-      <button type="submit" class="btn btn-outline-dark"><i class="bi bi-upc-scan me-1"></i> Print Batch Labels</button>
-    </form>
+    <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#labelsModal"><i class="bi bi-upc-scan me-1"></i> Labels ({{ batch.labels_available }} left)</button>
     <a href="{% url 'inventory:stock_incoming_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Back to Incoming Stock</a>
   </div>
 </div>
@@ -95,6 +91,17 @@
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Remarks</div><div class="col-7">{{ batch.remarks|linebreaksbr|default:"—" }}</div></div>
       </div>
     </div>
+
+    <div class="card" id="labels">
+      <div class="card-body">
+        <h5 class="card-title">Labels</h5>
+        <div class="row mb-2"><div class="col-6 fw-bold text-muted">Printed</div><div class="col-6">{{ labels.printed }} of {{ batch.quantity_received }}</div></div>
+        <div class="row mb-2"><div class="col-6 fw-bold text-muted">Left to print</div><div class="col-6">{{ labels.available }}</div></div>
+        <div class="row mb-2"><div class="col-6 fw-bold text-muted">Reprinted</div><div class="col-6">{{ labels.reprinted }} sticker{{ labels.reprinted|pluralize }}{% if labels.reprint_count %} <span class="small text-muted">({{ labels.reprint_count }} time{{ labels.reprint_count|pluralize }})</span>{% endif %}</div></div>
+        <div class="row mb-2"><div class="col-6 fw-bold text-muted">Label Price</div><div class="col-6">{% if batch.label_price is not None %}₱{{ batch.label_price|floatformat:"2g" }}{% if batch.label_price_outdated %} <span class="badge bg-warning text-dark">Old price</span>{% endif %}{% else %}<span class="text-muted">Not printed yet</span>{% endif %}</div></div>
+        <button type="button" class="btn btn-sm btn-outline-dark w-100 mt-1" data-bs-toggle="modal" data-bs-target="#labelsModal"><i class="bi bi-upc-scan me-1"></i> Open Labels</button>
+      </div>
+    </div>
   </div>
 
   <div class="col-xl-8">
@@ -131,5 +138,129 @@
     </div>
   </div>
 </div>
+
+<!-- Labels window: print, reprint and the full history for this batch -->
+<div class="modal fade" id="labelsModal" tabindex="-1" aria-labelledby="labelsModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="labelsModalTitle"><i class="bi bi-upc-scan me-2"></i>Labels · <code>{{ batch.batch_number }}</code></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-3">{{ batch.product.name }} · SKU <code>{{ batch.product.sku }}</code> · {{ batch.quantity_received }} received, {{ batch.quantity_remaining }} in stock</p>
+
+        <div class="row g-2 text-center mb-3">
+          <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Printed</div><div class="fs-4 fw-bold">{{ labels.printed }}<span class="fs-6 text-muted">/{{ batch.quantity_received }}</span></div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Left to print</div><div class="fs-4 fw-bold {% if not labels.available %}text-muted{% endif %}">{{ labels.available }}</div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2 {% if labels.reprinted %}border-danger{% endif %}"><div class="small text-muted">Reprinted</div><div class="fs-4 fw-bold {% if labels.reprinted %}text-danger{% endif %}">{{ labels.reprinted }}</div><div class="small text-muted">{{ labels.reprint_count }} time{{ labels.reprint_count|pluralize }}{% if labels.relabelled %} · {{ labels.relabelled }} at new price{% endif %}</div></div></div>
+          <div class="col-6 col-md-3"><div class="border rounded p-2"><div class="small text-muted">Total stickers</div><div class="fs-4 fw-bold">{{ labels.total }}</div></div></div>
+        </div>
+
+        <div class="mb-3">
+          <span class="fw-bold">Label price:</span>
+          {% if batch.label_price is not None %}₱{{ batch.label_price|floatformat:"2g" }}
+          {% else %}<span class="text-muted">set at the first print (now ₱{{ batch.product.selling_price|floatformat:"2g" }})</span>{% endif %}
+        </div>
+        {% if batch.label_price_outdated and batch.quantity_remaining %}
+        <div class="alert alert-warning small py-2">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          The stickers on this batch show <strong>₱{{ batch.label_price|floatformat:"2g" }}</strong>, but the price is now
+          <strong>₱{{ batch.product.selling_price|floatformat:"2g" }}</strong>. The POS warns the cashier when one is scanned.
+          {% if can.labels_reprint %}Relabel the {{ batch.quantity_remaining }} unit(s) left below.{% else %}Ask the Owner to relabel them.{% endif %}
+        </div>
+        {% endif %}
+
+        <h6 class="fw-bold mt-3">Print Labels</h6>
+        {% if labels.available %}
+        <form method="post" action="{% url 'inventory:stock_batch_labels_print' batch.pk %}" target="_blank" class="d-flex gap-2 align-items-center flex-wrap" data-label-print>
+          {% csrf_token %}
+          <label for="batchLabelQty" class="small mb-0">Labels</label>
+          <input type="number" id="batchLabelQty" name="qty" min="1" max="{{ labels.available|stringformat:'d' }}" value="{{ labels.available|stringformat:'d' }}" class="form-control form-control-sm" style="width: 90px;" required>
+          <button type="submit" class="btn btn-sm btn-dark"><i class="bi bi-printer me-1"></i> Print Batch Labels</button>
+          <span class="small text-muted">Up to {{ labels.available }} more (one per unit received).</span>
+        </form>
+        {% else %}
+        <div class="small text-muted"><i class="bi bi-lock me-1"></i>All labels for this batch have been printed.{% if not can.labels_reprint %} A reprint needs the Owner or an Administrator.{% endif %}</div>
+        {% endif %}
+
+        {% if can.labels_reprint and batch.quantity_remaining %}
+        <h6 class="fw-bold mt-4">Reprint / Relabel</h6>
+        <form method="post" action="{% url 'inventory:stock_batch_labels_reprint' batch.pk %}" target="_blank" data-label-print>
+          {% csrf_token %}
+          <div class="row g-2">
+            <div class="col-md-3">
+              <label for="reprintQty" class="form-label small mb-1">Labels</label>
+              <input type="number" id="reprintQty" name="qty" min="1" max="{{ batch.quantity_remaining|stringformat:'d' }}" value="1" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-4">
+              <label for="reprintPrice" class="form-label small mb-1">Price on label</label>
+              <select id="reprintPrice" name="price" class="form-select form-select-sm">
+                <option value="batch">Batch price ₱{{ batch.printed_price|floatformat:"2g" }}</option>
+                {% if batch.label_price_outdated %}<option value="current" selected>Current price ₱{{ batch.product.selling_price|floatformat:"2g" }} (relabel)</option>{% endif %}
+              </select>
+            </div>
+            <div class="col-md-5">
+              <label for="reprintReason" class="form-label small mb-1">Reason</label>
+              <input type="text" id="reprintReason" name="reason" maxlength="200" class="form-control form-control-sm" placeholder="e.g. stickers damaged, price changed" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-sm btn-outline-danger mt-2"><i class="bi bi-arrow-repeat me-1"></i> Reprint Labels</button>
+          <span class="small text-muted ms-1">Up to {{ batch.quantity_remaining }}, the units still in stock. Logged with your name and reason.</span>
+        </form>
+        {% endif %}
+
+        <h6 class="fw-bold mt-4">History</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr><th>Date</th><th>By</th><th>Type</th><th class="text-end">Stickers</th><th class="text-end">Price</th><th>Reason</th></tr>
+            </thead>
+            <tbody>
+              {% for e in labels.entries %}
+              <tr>
+                <td class="text-nowrap small">{{ e.when|date:"M j, Y g:i A" }}</td>
+                <td>{{ e.user|default:"—" }}</td>
+                <td><span class="badge {% if e.kind == 'Printed' %}bg-secondary{% elif e.kind == 'Relabel' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ e.kind }}</span></td>
+                <td class="text-end fw-semibold">{{ e.qty }}</td>
+                <td class="text-end text-nowrap">{% if e.price is not None %}₱{{ e.price|floatformat:"2g" }}{% else %}—{% endif %}</td>
+                <td class="small">{{ e.reason|default:"—" }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="text-center text-muted py-3">No labels printed for this batch yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const modalEl = document.getElementById("labelsModal");
+    {% if open_labels %}
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    {% endif %}
+    // The labels open in a new tab to print; refresh this page so the
+    // counts and history show the print just made.
+    modalEl.querySelectorAll("form[data-label-print]").forEach(function (form) {
+      form.addEventListener("submit", function () {
+        setTimeout(function () {
+          const url = new URL(window.location.href);
+          url.searchParams.set("labels", "1");
+          window.location.replace(url.toString());
+        }, 1200);
+      });
+    });
+  })();
+</script>
 
 {% endblock %}

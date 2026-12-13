@@ -246,7 +246,7 @@ def daily_sales(date_from, date_to):
     """Sales per day by payment method (same totals as Sales History)."""
     from apps.sales.models import Sale
 
-    sales = Sale.objects.all()
+    sales = Sale.objects.filter(voided_at__isnull=True)
     if date_from:
         sales = sales.filter(created_at__gte=_day_start(date_from))
     if date_to:
@@ -298,22 +298,26 @@ def receivable_items(as_of):
     """Per customer with a store-credit balance on `as_of`: the unpaid
     charges after payments are applied to the oldest charges first.
     [{"customer", "balance", "items": [{"key","label","date","amount"}], "oldest_unpaid"}]"""
-    from apps.sales.models import CreditPayment, Customer, Sale
+    from apps.sales.models import CreditPayment, Customer, Sale, SaleReturn
 
     end = _day_start(as_of + datetime.timedelta(days=1))
     today = timezone.localdate()
     result = []
     customers = Customer.objects.filter(
-        id__in=set(Sale.objects.filter(payment_method="CREDIT", created_at__lt=end).values_list("customer_id", flat=True))
+        id__in=set(Sale.objects.filter(payment_method="CREDIT", created_at__lt=end, voided_at__isnull=True).values_list("customer_id", flat=True))
         | set(Customer.objects.filter(credit_balance__gt=0).values_list("id", flat=True))
     ).order_by("name")
     for customer in customers:
         charges = [
             {"key": f"sale{s.pk}", "label": s.receipt_number, "date": timezone.localdate(s.created_at), "amount": s.total,
              "sale_id": s.pk}
-            for s in Sale.objects.filter(customer=customer, payment_method="CREDIT", created_at__lt=end).order_by("created_at", "id")
+            for s in Sale.objects.filter(customer=customer, payment_method="CREDIT", created_at__lt=end, voided_at__isnull=True).order_by("created_at", "id")
         ]
         paid = CreditPayment.objects.filter(customer=customer, created_at__lt=end).aggregate(t=Sum("amount"))["t"] or ZERO
+        # Returns refunded onto the account lower what the customer owes, like a payment.
+        paid += SaleReturn.objects.filter(
+            sale__customer=customer, refund_method="CREDIT", created_at__lt=end
+        ).exclude(kind=SaleReturn.Kind.VOID).aggregate(t=Sum("refund_amount"))["t"] or ZERO
         if as_of >= today:
             # A balance not explained by sales and payments (e.g. carried over
             # before the POS) is shown as an opening balance.
@@ -564,7 +568,7 @@ def sales_trend(days=30, today=None):
     today = today or timezone.localdate()
     start = today - datetime.timedelta(days=days - 1)
     totals = defaultdict(lambda: ZERO)
-    for created, total in Sale.objects.filter(created_at__gte=_day_start(start)).values_list("created_at", "total"):
+    for created, total in Sale.objects.filter(created_at__gte=_day_start(start), voided_at__isnull=True).values_list("created_at", "total"):
         totals[timezone.localdate(created)] += total
     return [(start + datetime.timedelta(days=i), totals[start + datetime.timedelta(days=i)]) for i in range(days)]
 
@@ -574,7 +578,7 @@ def payment_method_totals(date):
 
     start = _day_start(date)
     rows = (
-        Sale.objects.filter(created_at__gte=start, created_at__lt=start + datetime.timedelta(days=1))
+        Sale.objects.filter(created_at__gte=start, created_at__lt=start + datetime.timedelta(days=1), voided_at__isnull=True)
         .values("payment_method")
         .annotate(total=Sum("total"), count=Count("id"))
     )

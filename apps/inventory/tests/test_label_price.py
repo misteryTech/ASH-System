@@ -33,11 +33,11 @@ class LabelPriceCodeTests(TestCase):
         self.assertEqual((plain["Content-Type"], label["Content-Type"]), ("image/png", "image/png"))
         self.assertNotEqual(plain.content, label.content)
 
-    def test_print_page_uses_the_priced_barcode(self):
+    def test_product_print_link_now_points_to_batches(self):
         product = make_product(selling_price=Decimal("100"))
         self.client.force_login(make_user(User.Roles.INVENTORY))
-        resp = self.client.get(reverse("inventory:product_barcode_print", args=[product.pk]))
-        self.assertContains(resp, reverse("inventory:product_barcode_image", args=[product.pk]) + "?label=1")
+        resp = self.client.get(reverse("inventory:product_barcode_print", args=[product.pk]), follow=True)
+        self.assertContains(resp, "Labels are printed per batch")
 
     def test_scanning_a_label_into_product_search_finds_the_product(self):
         product = make_product(sku="SPK-777", name="Spark Plug Iridium", selling_price=Decimal("250"))

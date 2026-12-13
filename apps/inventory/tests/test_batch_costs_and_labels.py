@@ -134,31 +134,17 @@ class BatchLabelTests(TestCase):
     def test_batch_label_keeps_its_own_cost_code_after_product_cost_rises(self):
         self.product.cost_price = Decimal("1500.00")
         self.product.save()
-        resp = self.client.get(reverse("inventory:stock_batch_labels_print", args=[self.batch.pk]), {"qty": 2})
+        resp = self.client.post(reverse("inventory:stock_batch_labels_print", args=[self.batch.pk]), {"qty": 2})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.context["labels"]), 2)
         self.assertContains(resp, "ruxe")             # batch cost ₱1,250
         self.assertNotContains(resp, "ruxe" + "e")    # not ₱12,500 by accident
         self.assertNotContains(resp, ">rxee<")        # product's new cost ₱1,500 is not printed
         self.assertContains(resp, self.batch.batch_number)
-        self.assertContains(resp, reverse("inventory:product_barcode_image", args=[self.product.pk]))
+        self.assertContains(resp, reverse("inventory:stock_batch_barcode_image", args=[self.batch.pk]))
 
         log = InventoryActivityLog.objects.filter(action=InventoryActivityLog.Action.BARCODE_PRINTED).get()
         self.assertEqual((log.reference_type, log.reference_id, log.quantity_changed), ("BATCH", self.batch.batch_number, 2))
-
-    def test_bulk_print_from_incoming_log(self):
-        second = receive(self.product, self.user, 1, "1300.00")
-        resp = self.client.post(
-            reverse("inventory:stock_batch_labels_bulk_print"),
-            {f"qty_{self.batch.pk}": "2", f"qty_{second.pk}": "1"},
-        )
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(len(resp.context["labels"]), 3)
-        self.assertContains(resp, "ruxe")   # ₱1,250
-        self.assertContains(resp, "rbee")   # ₱1,300
-        self.assertEqual(
-            InventoryActivityLog.objects.filter(action=InventoryActivityLog.Action.BARCODE_PRINTED).count(), 2
-        )
 
     def test_receive_redirects_with_print_offer(self):
         resp = self.client.post(
@@ -167,8 +153,8 @@ class BatchLabelTests(TestCase):
             follow=True,
         )
         new_batch = StockBatch.objects.latest("id")
-        self.assertContains(resp, "Print Batch Labels")
-        self.assertContains(resp, reverse("inventory:stock_batch_labels_print", args=[new_batch.pk]))
+        self.assertContains(resp, "Print Labels for This Batch")
+        self.assertContains(resp, reverse("inventory:stock_batch_detail", args=[new_batch.pk]) + "?labels=1")
         self.assertContains(resp, "▼ Lower")
 
     def test_receive_form_rejects_no_margin(self):
@@ -182,10 +168,10 @@ class BatchLabelTests(TestCase):
 
     def test_accounting_cannot_print_batch_labels(self):
         self.client.force_login(make_user(User.Roles.ACCOUNTING))
-        resp = self.client.get(reverse("inventory:stock_batch_labels_print", args=[self.batch.pk]))
+        resp = self.client.post(reverse("inventory:stock_batch_labels_print", args=[self.batch.pk]), {"qty": 1})
         self.assertEqual(resp.status_code, 403)
 
-    def test_product_labels_still_work(self):
+    def test_product_wide_printing_is_gone(self):
         resp = self.client.get(reverse("inventory:product_barcode_print", args=[self.product.pk]), {"qty": 1})
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "ruxe")  # product cost ₱1,250
+        self.assertRedirects(resp, reverse("inventory:product_detail", args=[self.product.pk]), fetch_redirect_response=False)
+        self.assertFalse(InventoryActivityLog.objects.filter(action=InventoryActivityLog.Action.BARCODE_PRINTED).exists())

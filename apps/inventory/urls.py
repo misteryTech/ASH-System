@@ -30,7 +30,8 @@ urlpatterns = [
     path("stock/incoming/", views.stock_incoming_list, name="stock_incoming_list"),
     path("stock/batches/<int:pk>/", views.stock_batch_detail, name="stock_batch_detail"),
     path("stock/batches/<int:pk>/labels/", views.stock_batch_labels_print, name="stock_batch_labels_print"),
-    path("stock/batches/labels/print/", views.stock_batch_labels_bulk_print, name="stock_batch_labels_bulk_print"),
+    path("stock/batches/<int:pk>/labels/reprint/", views.stock_batch_labels_reprint, name="stock_batch_labels_reprint"),
+    path("stock/batches/<int:pk>/barcode/", views.stock_batch_barcode_image, name="stock_batch_barcode_image"),
     path("stock/cost-monitor/", views.cost_monitor, name="cost_monitor"),
     # Categories
     path("categories/", views.category_list, name="category_list"),

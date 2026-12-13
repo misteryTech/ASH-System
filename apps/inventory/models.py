@@ -466,6 +466,13 @@ class StockBatch(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Labels are printed per batch. The selling price is fixed on the batch
+    # at its first print, so every sticker of this batch shows the same price
+    # (old stock keeps matching its old stickers). labels_printed counts the
+    # normal prints, which may not exceed quantity_received; reprints and
+    # relabels are logged separately (see label_printing.py).
+    label_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    labels_printed = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["date_received", "created_at", "id"]  # FIFO order
@@ -507,6 +514,22 @@ class StockBatch(models.Model):
         return {"Open": "bg-success", "Partially used": "bg-warning text-dark", "Depleted": "bg-secondary"}[
             self.status
         ]
+
+    # --- Labels ---
+
+    @property
+    def labels_available(self):
+        """Labels this batch may still print normally (one per unit received)."""
+        return max(0, self.quantity_received - self.labels_printed)
+
+    @property
+    def printed_price(self):
+        """Price on this batch's labels: fixed at the first print, else today's price."""
+        return self.label_price if self.label_price is not None else self.product.selling_price
+
+    @property
+    def label_price_outdated(self):
+        return self.label_price is not None and self.label_price != self.product.selling_price
 
     # --- Cost monitoring ---
 
@@ -584,6 +607,9 @@ class BatchConsumption(models.Model):
     # Where the units were fetched from: the batch's location at that moment
     # (kept as text, so it still reads right if the location is renamed later).
     location_name = models.CharField("Fetched from", max_length=210, blank=True)
+    # Sold units the customer brought back (void / return / exchange). Only
+    # for SALE rows; never more than quantity. See stock_fifo.return_sold_stock.
+    quantity_returned = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -593,6 +619,10 @@ class BatchConsumption(models.Model):
         ordering = ["created_at", "id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(quantity__gt=0), name="batchconsumption_qty_gt_0"),
+            models.CheckConstraint(
+                condition=models.Q(quantity_returned__lte=models.F("quantity")),
+                name="batchconsumption_returned_lte_qty",
+            ),
         ]
 
     def __str__(self):
@@ -632,6 +662,8 @@ class InventoryActivityLog(models.Model):
         STOCK_EXPIRED = "STOCK_EXPIRED", "Stock Expired"
         BARCODE_GENERATED = "BARCODE_GENERATED", "Barcode Generated"
         BARCODE_PRINTED = "BARCODE_PRINTED", "Barcode Printed"
+        LABELS_REPRINTED = "LABELS_REPRINTED", "Labels Reprinted"
+        CUSTOMER_RETURN = "CUSTOMER_RETURN", "Customer Return"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="inventory_activity_logs"

@@ -40,6 +40,7 @@
             <tr><td>Cash sales <span class="text-muted small">({{ summary.cash_sales_count }})</span></td><td class="text-end">{{ summary.cash_sales|peso }}</td></tr>
             <tr><td>+ Cash credit payments received</td><td class="text-end">{{ summary.cash_credit_payments|peso }}</td></tr>
             <tr><td>− Cash expenses paid from the drawer</td><td class="text-end">{{ summary.cash_expenses|peso }}</td></tr>
+            {% if summary.cash_returns %}<tr><td>− Cash refunds for returns{% if summary.cash_returns < 0 %} (net: customers paid more on exchanges){% endif %} <span class="text-muted">({{ summary.returns_count }})</span></td><td class="text-end">{{ summary.cash_returns|peso }}</td></tr>{% endif %}
           </tbody>
           <tfoot><tr class="fw-bold"><td>Expected cash</td><td class="text-end">{{ summary.expected_cash|peso }}</td></tr></tfoot>
         </table>

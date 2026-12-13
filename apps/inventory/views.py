@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.accounts.models import User
+from apps.accounts.permissions import Permission, permission_required
 from apps.notifications import services as notify
 
 from .forms import (
@@ -61,7 +62,8 @@ from .services import (
 from .stock_fifo import FIFO_ORDER, receive_stock
 from .cost_monitor import cost_monitor_counts, cost_monitor_rows, inventory_value, stock_cost_summary
 from .permissions import cost_monitor_view_required
-from .utils import Label, barcode_value_for, generate_barcode_png, label_barcode_value, split_label_code
+from . import label_printing
+from .utils import barcode_value_for, generate_barcode_png, label_barcode_value, split_label_code
 
 
 def _local_created_date():
@@ -603,69 +605,29 @@ def product_barcode_image(request, pk):
     return HttpResponse(png_bytes, content_type="image/png")
 
 
+PER_BATCH_ONLY = (
+    "Labels are printed per batch now, so each sticker shows the price and batch of the stock it is on. "
+    "Print them from the product's Batches tab or from Incoming Stock."
+)
+
+
 @inventory_view_required
 def product_barcode_print(request, pk):
-    product = get_object_or_404(Product, pk=pk)
-    try:
-        quantity = max(1, min(int(request.GET.get("qty", "1")), 200))
-    except ValueError:
-        quantity = 1
-    record_activity(
-        user=request.user,
-        action=InventoryActivityLog.Action.BARCODE_PRINTED,
-        product=product,
-        quantity_changed=quantity,
-        remarks=f"Printed {quantity} label(s).",
-        request=request,
-    )
-    return render(request, "inventory/barcode_print.html", {"labels": [Label(product)] * quantity})
+    # Old links/bookmarks: product-wide label printing was replaced by batch labels.
+    messages.info(request, PER_BATCH_ONLY)
+    return redirect("inventory:product_detail", pk=pk)
 
 
 @inventory_view_required
 def barcode_bulk_select(request):
-    products = Product.objects.filter(is_active=True).select_related("category", "brand")
-    query, _ = split_label_code(request.GET.get("q", ""))
-    if query:
-        products = products.filter(Q(name__icontains=query) | Q(sku__icontains=query))
-    return render(request, "inventory/barcode_bulk_select.html", {"products": products, "query": query})
+    messages.info(request, PER_BATCH_ONLY)
+    return redirect("inventory:stock_incoming_list")
 
 
 @inventory_view_required
 def barcode_bulk_print(request):
-    if request.method != "POST":
-        return redirect("inventory:barcode_bulk_select")
-
-    labels = []
-    printed_counts = []  # (product, qty) — one activity log row per product, not per label copy
-    for key, value in request.POST.items():
-        if not key.startswith("qty_") or not value.strip():
-            continue
-        try:
-            pk = int(key.replace("qty_", ""))
-            qty = max(0, min(int(value), 200))
-        except ValueError:
-            continue
-        if qty > 0:
-            product = Product.objects.filter(pk=pk).first()
-            if product:
-                labels.extend([Label(product)] * qty)
-                printed_counts.append((product, qty))
-
-    if not labels:
-        messages.error(request, "Select at least one product and quantity to print.")
-        return redirect("inventory:barcode_bulk_select")
-
-    for product, qty in printed_counts:
-        record_activity(
-            user=request.user,
-            action=InventoryActivityLog.Action.BARCODE_PRINTED,
-            product=product,
-            quantity_changed=qty,
-            remarks=f"Printed {qty} label(s) (bulk print).",
-            request=request,
-        )
-
-    return render(request, "inventory/barcode_print.html", {"labels": labels})
+    messages.info(request, PER_BATCH_ONLY)
+    return redirect("inventory:stock_incoming_list")
 
 
 # ---------- Inventory Activity Log (Administrator / Owner monitoring) ----------
@@ -886,66 +848,59 @@ def stock_batch_detail(request, pk):
     return render(
         request,
         "inventory/stock_batch_detail.html",
-        {"batch": batch, "consumptions": consumptions},
+        {
+            "batch": batch,
+            "consumptions": consumptions,
+            "labels": label_printing.label_history(batch),
+            # ?labels=1 (from the product page / Incoming Stock) opens the Labels window.
+            "open_labels": request.GET.get("labels") == "1",
+        },
     )
 
 
 # ---------- Per-batch labels ----------
+# Rules (one label per unit received, price fixed per batch, reprints by
+# permission with a reason) live in label_printing.py.
 
 
-def _log_batch_label_print(request, batch, qty, bulk=False):
-    """Reuse the existing print log, linked to the batch."""
-    record_activity(
-        user=request.user,
-        action=InventoryActivityLog.Action.BARCODE_PRINTED,
-        product=batch.product,
-        quantity_changed=qty,
-        reference_type="BATCH",
-        reference_id=batch.batch_number,
-        remarks=(
-            f"Printed {qty} label(s) for batch {batch.batch_number} "
-            f"(cost code {batch.cost_code}){' (bulk print)' if bulk else ''}."
-        ),
-        request=request,
-    )
+@incoming_stock_view_required
+def stock_batch_barcode_image(request, pk):
+    """The label barcode of a batch: product code + the batch's printed price."""
+    batch = get_object_or_404(StockBatch.objects.select_related("product"), pk=pk)
+    png_bytes = generate_barcode_png(label_barcode_value(batch.product, batch.printed_price))
+    return HttpResponse(png_bytes, content_type="image/png")
 
 
 @incoming_stock_view_required
 def stock_batch_labels_print(request, pk):
-    batch = get_object_or_404(StockBatch.objects.select_related("product", "product__brand"), pk=pk)
-    try:
-        quantity = max(1, min(int(request.GET.get("qty", "1")), 200))
-    except ValueError:
-        quantity = 1
-    _log_batch_label_print(request, batch, quantity)
-    return render(request, "inventory/barcode_print.html", {"labels": [Label(batch.product, batch)] * quantity})
-
-
-@incoming_stock_view_required
-def stock_batch_labels_bulk_print(request):
     if request.method != "POST":
-        return redirect("inventory:stock_incoming_list")
+        return redirect("inventory:stock_batch_detail", pk=pk)
+    get_object_or_404(StockBatch, pk=pk)
+    try:
+        labels = label_printing.print_batch_labels(pk, request.POST.get("qty"), user=request.user, request=request)
+    except label_printing.LabelPrintError as exc:
+        messages.error(request, str(exc))
+        return redirect("inventory:stock_batch_detail", pk=pk)
+    return render(request, "inventory/barcode_print.html", {"labels": labels})
 
-    wanted = {}
-    for key, value in request.POST.items():
-        if not key.startswith("qty_") or not value.strip():
-            continue
-        try:
-            pk, qty = int(key.removeprefix("qty_")), max(0, min(int(value), 200))
-        except ValueError:
-            continue
-        if qty > 0:
-            wanted[pk] = qty
 
-    batches = StockBatch.objects.select_related("product", "product__brand").filter(pk__in=wanted)
-    labels = []
-    for batch in sorted(batches, key=lambda b: (b.date_received, b.created_at, b.id)):
-        labels.extend([Label(batch.product, batch)] * wanted[batch.pk])
-        _log_batch_label_print(request, batch, wanted[batch.pk], bulk=True)
-
-    if not labels:
-        messages.error(request, "Enter a label quantity for at least one batch.")
-        return redirect("inventory:stock_incoming_list")
+@permission_required(Permission.LABELS_REPRINT)
+def stock_batch_labels_reprint(request, pk):
+    if request.method != "POST":
+        return redirect("inventory:stock_batch_detail", pk=pk)
+    get_object_or_404(StockBatch, pk=pk)
+    try:
+        labels = label_printing.reprint_batch_labels(
+            pk,
+            request.POST.get("qty"),
+            reason=request.POST.get("reason", ""),
+            use_current_price=request.POST.get("price") == "current",
+            user=request.user,
+            request=request,
+        )
+    except label_printing.LabelPrintError as exc:
+        messages.error(request, str(exc))
+        return redirect("inventory:stock_batch_detail", pk=pk)
     return render(request, "inventory/barcode_print.html", {"labels": labels})
 
 
