@@ -1,0 +1,121 @@
+{% extends 'base/base.html' %}
+{% load accounting_tags asset_tags %}
+{% block title %}Cash Closing{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Daily Cash Closing{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 align-items-end">
+      {% if can_all %}
+      <div class="col-md-4"><label class="form-label small mb-1" for="cashierPick">Cashier</label>
+        <select name="cashier" id="cashierPick" class="form-select">{% for c in cashiers %}<option value="{{ c.pk }}" {% if c == cashier %}selected{% endif %}>{{ c.get_full_name|default:c.username }}</option>{% endfor %}
+          {% if cashier and cashier not in cashiers %}<option value="{{ cashier.pk }}" selected>{{ cashier.get_full_name|default:cashier.username }}</option>{% endif %}</select></div>
+      {% endif %}
+      <div class="col-md-3"><label class="form-label small mb-1" for="closingDate">Date</label>
+        <input type="date" name="date" id="closingDate" class="form-control" value="{{ date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+      <div class="col-auto"><button class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> Show</button></div>
+      <div class="col-auto ms-auto"><a href="{% url 'accounting:report_cash_closings' %}" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> History</a></div>
+    </form>
+  </div>
+</div>
+
+{% if existing %}
+<div class="alert alert-info"><i class="bi bi-lock"></i> {{ existing.cashier_name }}'s drawer for {{ existing.date|date:"M d, Y" }} is already closed ({{ existing.status_label|lower }}{% if existing.difference %} {{ existing.difference|peso }}{% endif %}).
+  <a href="{% url 'accounting:cash_closing_detail' existing.pk %}">View the closing</a>.</div>
+{% elif cashier is None %}
+<div class="alert alert-warning">Choose a cashier.</div>
+{% elif summary %}
+<form method="post" id="cashCountForm" data-expected="{{ summary.expected_cash|stringformat:'s' }}">
+  {% csrf_token %}
+  <input type="hidden" name="date" value="{{ date|date:'Y-m-d' }}">
+  {% if can_all %}<input type="hidden" name="cashier" value="{{ cashier.pk }}">{% endif %}
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <div class="card h-100 mb-0"><div class="card-body pt-3">
+        <h5 class="card-title p-0">{{ cashier.get_full_name|default:cashier.username }} — {{ date|date:"D, M d, Y" }}</h5>
+        <table class="table table-sm mb-2" data-no-details>
+          <tbody>
+            <tr><td>Cash sales <span class="text-muted small">({{ summary.cash_sales_count }})</span></td><td class="text-end">{{ summary.cash_sales|peso }}</td></tr>
+            <tr><td>+ Cash credit payments received</td><td class="text-end">{{ summary.cash_credit_payments|peso }}</td></tr>
+            <tr><td>− Cash expenses paid from the drawer</td><td class="text-end">{{ summary.cash_expenses|peso }}</td></tr>
+          </tbody>
+          <tfoot><tr class="fw-bold"><td>Expected cash</td><td class="text-end">{{ summary.expected_cash|peso }}</td></tr></tfoot>
+        </table>
+        <div class="row g-2 small">
+          <div class="col-6"><div class="border rounded p-2"><div class="text-muted">E-wallet ({{ summary.ewallet_count }})</div><div class="fw-semibold">{{ summary.ewallet_total|peso }}</div></div></div>
+          <div class="col-6"><div class="border rounded p-2"><div class="text-muted">Card ({{ summary.card_count }})</div><div class="fw-semibold">{{ summary.card_total|peso }}</div></div></div>
+        </div>
+        {% if summary.credit_sales %}<div class="small text-muted mt-2">Store-credit sales (no cash): {{ summary.credit_sales|peso }}</div>{% endif %}
+        {% if summary.references.ewallet or summary.references.card %}
+        <h6 class="mt-3">E-wallet and card reference numbers</h6>
+        <div class="table-responsive" style="max-height: 260px">
+          <table class="table table-sm small" data-no-details>
+            <thead><tr><th>Type</th><th>Receipt</th><th>Reference</th><th class="text-end">Amount</th></tr></thead>
+            <tbody>
+              {% for receipt, ref, amount in summary.references.ewallet %}<tr><td>E-wallet</td><td>{{ receipt }}</td><td class="font-monospace">{{ ref|default:"—" }}</td><td class="text-end">{{ amount|peso }}</td></tr>{% endfor %}
+              {% for receipt, ref, amount in summary.references.card %}<tr><td>Card</td><td>{{ receipt }}</td><td class="font-monospace">{{ ref|default:"—" }}</td><td class="text-end">{{ amount|peso }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div></div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card h-100 mb-0"><div class="card-body pt-3">
+        <h5 class="card-title p-0">Count the cash</h5>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle" data-no-details>
+            <thead><tr><th>Bill / coin</th><th style="width: 140px">Count</th><th class="text-end">Amount</th></tr></thead>
+            <tbody>
+              {% for key, label, value in denominations %}
+              <tr>
+                <td>{{ label }}</td>
+                <td><input type="number" class="form-control form-control-sm text-end" name="{{ key }}" min="0" step="1" inputmode="numeric" data-denomination="{{ value|stringformat:'s' }}" value="{{ posted_counts|get_item:key }}" {% if not can_close %}disabled{% endif %}></td>
+                <td class="text-end" data-line-amount>₱0.00</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot>
+              <tr class="fw-bold"><td>Counted cash</td><td></td><td class="text-end" data-counted>₱0.00</td></tr>
+              <tr><td>Expected cash</td><td></td><td class="text-end">{{ summary.expected_cash|peso }}</td></tr>
+              <tr class="fw-bold"><td>Over / (short)</td><td></td><td class="text-end" data-difference>₱0.00</td></tr>
+            </tfoot>
+          </table>
+        </div>
+        <label class="form-label" for="closingNotes">Notes (optional)</label>
+        <input type="text" class="form-control mb-3" id="closingNotes" name="notes" maxlength="255">
+        {% if can_close %}
+        <button type="submit" class="btn btn-success" data-confirm="Close this drawer? The count is locked once saved." data-confirm-ok="Close drawer" data-confirm-variant="success"><i class="bi bi-lock"></i> Close the Day</button>
+        <div class="form-text">An over or short amount is posted to Cash Over/Short Income or Cash Short Expense.</div>
+        {% endif %}
+      </div></div>
+    </div>
+  </div>
+</form>
+{% endif %}
+
+<div class="card mt-3">
+  <div class="card-body pt-3">
+    <h5 class="card-title p-0">Recent closings</h5>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead><tr><th>Date</th><th>Cashier</th><th class="text-end">Expected</th><th class="text-end">Counted</th><th class="text-end">Over / (short)</th><th>Closed by</th></tr></thead>
+        <tbody>
+          {% for c in history %}
+          <tr><td><a href="{% url 'accounting:cash_closing_detail' c.pk %}">{{ c.date|date:"M d, Y" }}</a></td><td>{{ c.cashier_name }}</td><td class="text-end">{{ c.expected_cash|peso }}</td><td class="text-end">{{ c.counted_cash|peso }}</td>
+            <td class="text-end {% if c.difference > 0 %}text-success{% elif c.difference < 0 %}text-danger{% endif %}">{{ c.difference|peso:True }}</td><td class="small">{{ c.closed_by_name }}</td></tr>
+          {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-3">No closings yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% versioned_static 'assets/js/cash_count.js' %}"></script>
+{% endblock %}

@@ -1,4 +1,5 @@
 {% extends 'base/base.html' %}
+{% load static %}
 
 {% block title %}{% if is_edit %}Edit Product{% else %}Add Product{% endif %}{% endblock %}
 {% block page_title %}Inventory{% endblock %}
@@ -149,6 +150,17 @@
             {{ form.reorder_level }}
             {% for e in form.reorder_level.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
+          <div class="col-md-6">
+            <label class="form-label" for="{{ form.location.id_for_label }}"><i class="bi bi-geo-alt me-1"></i>Location</label>
+            <div class="input-group">
+              {{ form.location }}
+              <button type="button" class="btn btn-outline-primary" data-location-add="{{ form.location.id_for_label }}" title="Add a new location">
+                <i class="bi bi-plus-lg"></i> New
+              </button>
+            </div>
+            <div class="form-text">Where this item is usually kept, so staff can find it. <a href="{% url 'inventory:location_list' %}" target="_blank" rel="noopener">Manage locations</a></div>
+            {% for e in form.location.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
           <div class="col-md-3"><label class="form-label">Wholesale Price</label>{{ form.wholesale_price }}</div>
           <div class="col-md-3"><label class="form-label">Retail Price</label>{{ form.retail_price }}</div>
           <div class="col-md-3"><label class="form-label">Suggested Retail Price</label>{{ form.suggested_retail_price }}</div>
@@ -227,7 +239,7 @@
         <p class="text-muted small">Add category-specific specifications (thread size, voltage, viscosity grade, etc.). Pick an attribute and enter its value; leave rows blank to skip them.</p>
         {{ attr_formset.management_form }}
         <div class="table-responsive">
-          <table class="table table-bordered align-middle mb-0">
+          <table data-no-details class="table table-bordered align-middle mb-0">
             <thead><tr><th style="width: 40%">Attribute</th><th>Value</th><th style="width: 10%">Remove</th></tr></thead>
             <tbody>
               {% for aform in attr_formset %}
@@ -258,6 +270,8 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_location_quick_add.html' %}
+<script src="{% static 'assets/js/location_quick_add.js' %}"></script>
 <script>
   // Live preview for each image slot as soon as a file is chosen.
   document.querySelectorAll('#images-section input[type="file"]').forEach(function (input) {

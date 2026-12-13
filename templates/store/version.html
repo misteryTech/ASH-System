@@ -1,0 +1,42 @@
+{% extends 'base/base.html' %}
+
+{% block title %}System Version{% endblock %}
+{% block page_title %}System Version{% endblock %}
+{% block breadcrumb %}System Version{% endblock %}
+
+{% block content %}
+{% with current=releases.0 %}
+<div class="card">
+  <div class="card-body pt-4 d-flex align-items-center flex-wrap gap-3">
+    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style="width: 64px; height: 64px; font-size: 30px">
+      <i class="bi bi-tag"></i>
+    </div>
+    <div>
+      <div class="small text-muted">Current version</div>
+      <div class="fs-3 fw-bold">Version {{ current.version }}</div>
+      <div class="small text-muted">Released {{ current.date }} · {{ current.title }}</div>
+    </div>
+    <span class="badge bg-secondary ms-auto"><i class="bi bi-shield-lock me-1"></i>Visible to Administrators only</span>
+  </div>
+</div>
+{% endwith %}
+
+<div class="card">
+  <div class="card-body pt-3">
+    <h5 class="card-title">Release notes</h5>
+    {% for r in releases %}
+    <div class="{% if not forloop.last %}border-bottom pb-3 mb-3{% endif %}">
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+        <span class="badge {% if forloop.first %}bg-primary{% else %}bg-light text-dark border{% endif %} fs-6">v{{ r.version }}</span>
+        <span class="fw-semibold">{{ r.title }}</span>
+        {% if forloop.first %}<span class="badge bg-success">Current</span>{% endif %}
+        <span class="small text-muted ms-auto">{{ r.date }}</span>
+      </div>
+      <ul class="mb-0 small">
+        {% for c in r.changes %}<li>{{ c }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

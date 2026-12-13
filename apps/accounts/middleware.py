@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import logout
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.urls import Resolver404, resolve
 from django.utils import timezone
 
@@ -56,3 +56,61 @@ class ForcePasswordChangeMiddleware:
                 messages.warning(request, "You're using a temporary password. Please choose a new password to continue.")
                 return redirect("accounts:change_password")
         return self.get_response(request)
+
+
+class StaffDeviceMiddleware:
+    """Other devices on the network may open only the public pages: the Shop
+    (front page), customers' order pages and the queue display, plus the
+    pictures those pages show. Everything else (login, dashboard, POS, ...)
+    opens only on staff devices: this computer, plus the addresses listed in
+    STAFF_DEVICE_IPS (.env, comma separated; single IPs or ranges like
+    192.168.1.0/24). Other devices get a "not found" page.
+
+    Sets request.is_staff_device for templates (e.g. the Shop logo only
+    links to the login page on staff devices)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.networks = staff_networks()
+
+    def __call__(self, request):
+        request.is_staff_device = is_staff_address(request.META.get("REMOTE_ADDR", ""), self.networks)
+        if not request.is_staff_device and not is_public_path(request.path_info):
+            return render(request, "public_only.html", status=404)
+        return self.get_response(request)
+
+
+def staff_networks():
+    import ipaddress
+
+    from django.conf import settings
+
+    networks = []
+    for entry in getattr(settings, "STAFF_DEVICE_IPS", ()):
+        try:
+            networks.append(ipaddress.ip_network(entry.strip(), strict=False))
+        except ValueError:
+            continue  # a typo in .env must not lock everyone out
+    return networks
+
+
+def is_staff_address(address, networks):
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if ip.is_loopback:  # this computer
+        return True
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return any(ip.version == net.version and ip in net for net in networks)
+
+
+def is_public_path(path):
+    from django.conf import settings
+
+    if path == "/":
+        return True
+    return any(path.startswith(prefix) for prefix in settings.PUBLIC_PATH_PREFIXES)

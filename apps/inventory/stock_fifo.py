@@ -12,6 +12,9 @@ Rules:
   requests cannot double-spend a batch. If anything fails, nothing changes.
 - Every receipt and consumption is written to the existing
   InventoryActivityLog via services.record_activity().
+- Every receipt, and every consumption that is not a sale, is posted to the
+  books (apps.accounting.services) in the same transaction. Sales are posted
+  by sales.services.create_sale, which knows the selling price.
 
 Views call these functions and never change quantities themselves. The POS
 can later call consume_stock_fifo(product, qty, MovementType.SALE, reference=<receipt no>).
@@ -27,6 +30,8 @@ from django.utils import timezone
 
 from django.conf import settings
 
+from apps.accounting import services as accounting
+from apps.accounting.models import AccountingError
 from apps.notifications import services as notify
 
 from .models import BatchConsumption, InventoryActivityLog, Product, StockBatch
@@ -138,6 +143,19 @@ def _ensure_opening_balance(locked_product, user=None):
         )
 
 
+def _location_label(batch):
+    return str(batch.location) if batch.location_id else ""
+
+
+def _fetched_from(rows):
+    """'Stock Room · Rack 1 ×2, Store · Front Shelf A ×1' (no location: 'location not set')."""
+    totals = {}
+    for row in rows:
+        where = row.location_name or "location not set"
+        totals[where] = totals.get(where, 0) + row.quantity
+    return ", ".join(f"{where} ×{qty}" for where, qty in totals.items())
+
+
 def _breakdown(rows):
     return ", ".join(f"{row.batch.batch_number} ×{row.quantity} @ ₱{row.unit_cost}" for row in rows)
 
@@ -148,6 +166,7 @@ def _log_consumption(*, locked_product, rows, movement_type, reference, remarks,
     details = [
         f"{MovementType(movement_type).label}: {quantity} unit(s), FIFO cost ₱{total_cost:,.2f}.",
         f"Batches used: {_breakdown(rows)}.",
+        f"Fetched from: {_fetched_from(rows)}.",
     ]
     if reference:
         details.append(f"Reference: {reference}.")
@@ -169,6 +188,16 @@ def _log_consumption(*, locked_product, rows, movement_type, reference, remarks,
     return total_cost
 
 
+def _post_loss(rows, user):
+    """Book stock taken out for a reason other than a sale (sales are posted
+    by the POS). AccountingError -> ValidationError, so the caller rolls back."""
+    if rows and rows[0].movement_type != MovementType.SALE:
+        try:
+            accounting.post_stock_loss(rows, user=user)
+        except AccountingError as exc:
+            raise ValidationError(str(exc)) from exc
+
+
 # ---------- public API ----------
 
 
@@ -183,10 +212,19 @@ def receive_stock(
     invoice_number="",
     expiry_date=None,
     remarks="",
+    location=None,
+    set_product_location=False,
+    payment_terms=accounting.PaymentTerms.PAID,
+    due_date=None,
     request=None,
 ):
     """Receive one delivery: creates exactly one StockBatch, recomputes stock
-    on hand and logs a STOCK_ADDED activity. Returns the new batch."""
+    on hand and logs a STOCK_ADDED activity. Returns the new batch.
+    `location`: where the delivery was put away; with set_product_location
+    it also becomes the product's usual location.
+    `payment_terms`: PAID (paid on delivery, credits Cash on Hand) or
+    ON_ACCOUNT (credits Accounts Payable and adds the batch to a supplier
+    bill due on `due_date`, default 30 days after receipt)."""
     errors = {}
     if not quantity or quantity <= 0:
         errors["quantity"] = "Quantity must be greater than zero."
@@ -222,10 +260,26 @@ def receive_stock(
             previous_unit_cost=previous.unit_cost if previous else None,
             date_received=date_received,
             expiry_date=expiry_date,
+            location=location,
             remarks=remarks or "",
             received_by=user,
         )
         after = _recompute_on_hand(locked)
+        if location is not None and set_product_location and locked.location_id != location.pk:
+            old_location = locked.location
+            locked.location = location
+            locked.save(update_fields=["location", "updated_at"])
+            product.location = location
+            record_activity(
+                user=user,
+                action=InventoryActivityLog.Action.PRODUCT_UPDATED,
+                product=locked,
+                field_name="location",
+                previous_value=str(old_location) if old_location else "",
+                new_value=str(location),
+                remarks=f"Set while receiving batch {batch.batch_number}.",
+                request=request,
+            )
 
         details = [f"Batch {batch.batch_number}: {quantity} unit(s) @ ₱{unit_cost:,.2f}."]
         if batch.previous_unit_cost is not None and batch.cost_change != "SAME":
@@ -237,6 +291,8 @@ def receive_stock(
             details.append(f"Supplier: {supplier.name}.")
         if invoice_number:
             details.append(f"Invoice/DR: {invoice_number}.")
+        if location is not None:
+            details.append(f"Location: {location}.")
         if expiry_date:
             details.append(f"Expires: {expiry_date:%b %d, %Y}.")
         if remarks:
@@ -254,6 +310,11 @@ def receive_stock(
             activity_date=date_received,
             request=request,
         )
+
+        try:
+            accounting.post_stock_receipt(batch, payment_terms=payment_terms, due_date=due_date, user=user)
+        except AccountingError as exc:
+            raise ValidationError({"payment_terms": str(exc)}) from exc
 
         notify.stock_received(batch, user)
         notify.cost_alerts_for_batch(batch, settings.LOW_MARGIN_PERCENT)
@@ -303,6 +364,7 @@ def consume_stock_fifo(product, quantity, movement_type, reference="", *, user=N
                     movement_type=movement_type,
                     reference=reference or "",
                     remarks=remarks or "",
+                    location_name=_location_label(batch),
                     created_by=user,
                 )
             )
@@ -313,6 +375,7 @@ def consume_stock_fifo(product, quantity, movement_type, reference="", *, user=N
             locked_product=locked, rows=rows, movement_type=movement_type, reference=reference,
             remarks=remarks, before=before, after=after, user=user, request=request,
         )
+        _post_loss(rows, user)
         notify.stock_level_changed(locked, before, after)
 
     product.quantity_on_hand = after
@@ -348,6 +411,7 @@ def consume_from_batch(batch, quantity, movement_type, reference="", *, user=Non
             movement_type=movement_type,
             reference=reference or "",
             remarks=remarks or "",
+            location_name=_location_label(locked_batch),
             created_by=user,
         )
         after = _recompute_on_hand(locked)
@@ -355,6 +419,7 @@ def consume_from_batch(batch, quantity, movement_type, reference="", *, user=Non
             locked_product=locked, rows=[row], movement_type=movement_type, reference=reference,
             remarks=remarks, before=before, after=after, user=user, request=request,
         )
+        _post_loss([row], user)
         notify.stock_level_changed(locked, before, after)
 
     batch.quantity_remaining = locked_batch.quantity_remaining

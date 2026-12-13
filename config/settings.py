@@ -35,6 +35,9 @@ INSTALLED_APPS = [
     "apps.dashboard",
     "apps.inventory",
     "apps.notifications",
+    "apps.store",
+    "apps.sales",
+    "apps.accounting",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +48,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     # Must come before the two account middlewares below, which add messages.
     "django.contrib.messages.middleware.MessageMiddleware",
+    # Other devices on the network see only the Shop, order pages and queue display.
+    "apps.accounts.middleware.StaffDeviceMiddleware",
     "apps.accounts.middleware.SingleSessionMiddleware",
     "apps.accounts.middleware.ForcePasswordChangeMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -64,6 +69,11 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.notifications.context_processors.notifications",
+                "apps.store.context_processors.branding",
+                "apps.accounts.context_processors.permissions",
+                "apps.accounts.context_processors.system_version",
+                "apps.inventory.context_processors.low_stock",
+                "apps.sales.context_processors.credit_requests",
             ],
         },
     },
@@ -141,6 +151,21 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 # An account can only be logged in on one device at a time. A second login is refused
 # while the first session was active within this many minutes; after that the account
 # is considered abandoned (e.g. browser closed without logging out) and can log in again.
+# Network access. Other devices (customers' phones, the queue TV) may open only
+# these pages and pictures; the rest of the system opens only on this computer
+# and on the staff devices in STAFF_DEVICE_IPS (comma separated, e.g.
+# "192.168.1.21,192.168.1.22" or a range "192.168.1.0/28").
+PUBLIC_PATH_PREFIXES = (
+    "/shop/",                # Shop orders, order status and slips
+    "/queue/",               # queue display board
+    "/static/",              # styles, scripts, icons
+    "/media/products/",      # product photos
+    "/media/shop/",          # banners, brand and payment logos
+    "/media/store/",         # store logo
+    "/favicon.ico",
+)
+STAFF_DEVICE_IPS = [ip.strip() for ip in os.environ.get("STAFF_DEVICE_IPS", "").split(",") if ip.strip()]
+
 SINGLE_LOGIN_IDLE_MINUTES = int(os.environ.get("SINGLE_LOGIN_IDLE_MINUTES", "10"))
 
 # Cost Monitor: a product is flagged "low margin" when the margin on its latest

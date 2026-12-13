@@ -1,0 +1,55 @@
+{% extends 'base/base.html' %}
+{% block title %}Accounting Periods{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Accounting Periods{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <h5 class="card-title p-0">Accounting Periods</h5>
+    <p class="small text-muted">Close a month after it has been reviewed: nothing can be posted with a date inside a closed month. Only an Administrator can reopen one, and the reason is logged.</p>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead><tr><th>Month</th><th>Dates</th><th class="text-end">Entries</th><th>Status</th><th>Closed by</th><th class="text-end">Actions</th></tr></thead>
+        <tbody>
+          {% for p in periods %}
+          <tr>
+            <td class="fw-semibold">{{ p }}</td>
+            <td class="small">{{ p.start_date|date:"M d" }} – {{ p.end_date|date:"M d, Y" }}</td>
+            <td class="text-end">{{ p.entry_count }}</td>
+            <td>{% if p.is_closed %}<span class="badge bg-secondary"><i class="bi bi-lock"></i> Closed</span>{% else %}<span class="badge bg-success">Open</span>{% endif %}</td>
+            <td class="small">{% if p.is_closed %}{{ p.closed_by.get_full_name|default:p.closed_by.username|default:"—" }} · {{ p.closed_at|date:"M d, Y" }}{% endif %}</td>
+            <td class="text-end text-nowrap">
+              {% if can_setup and p.can_close %}
+              <form method="post" action="{% url 'accounting:period_close' p.pk %}" class="d-inline" data-confirm="Close {{ p }}? Nothing can be posted in it afterwards." data-confirm-ok="Close period" data-confirm-variant="warning">{% csrf_token %}<button class="btn btn-sm btn-outline-warning"><i class="bi bi-lock"></i> Close</button></form>
+              {% endif %}
+              {% if can_reopen and p.is_closed %}
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reopenModal{{ p.pk }}"><i class="bi bi-unlock"></i> Reopen</button>
+              {% endif %}
+            </td>
+            <template class="row-details">{% for log in p.reopen_logs.all %}<dt>Reopened {{ log.reopened_at|date:"M d, Y" }} by {{ log.reopened_by_name }}</dt><dd>{{ log.reason }}</dd>{% empty %}<dt>Reopened</dt><dd>Never</dd>{% endfor %}</template>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if can_reopen %}{% for p in periods %}{% if p.is_closed %}
+<div class="modal fade" id="reopenModal{{ p.pk }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form method="post" action="{% url 'accounting:period_reopen' p.pk %}">
+      {% csrf_token %}
+      <div class="modal-header"><h5 class="modal-title">Reopen {{ p }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="reason{{ p.pk }}">Why does it need to be reopened? <span class="text-danger">*</span></label>
+        <textarea class="form-control" id="reason{{ p.pk }}" name="reason" rows="2" required maxlength="1000"></textarea>
+        <div class="form-text">Saved in the period's history.</div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger"><i class="bi bi-unlock"></i> Reopen</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}{% endfor %}{% endif %}
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+{% if report.balanced %}
+<div class="alert alert-success py-2 small"><i class="bi bi-check-circle"></i> Debits equal credits.</div>
+{% else %}
+<div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-octagon"></i> Out of balance: debits {{ report.total_debit|peso }}, credits {{ report.total_credit|peso }}.</div>
+{% endif %}
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Code</th><th>Account</th><th>Type</th><th class="text-end">Period debits</th><th class="text-end">Period credits</th><th class="text-end">Debit balance</th><th class="text-end">Credit balance</th></tr></thead>
+    <tbody>
+      {% for row in report.lines %}
+      <tr>
+        <td>{{ row.account.code }}</td>
+        <td>{% if printing %}{{ row.account.name }}{% else %}<a href="{% url 'accounting:report_general_ledger' %}?account={{ row.account.pk }}&date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">{{ row.account.name }}</a>{% endif %}</td>
+        <td class="small text-muted">{{ row.account.get_type_display }}</td>
+        <td class="text-end">{{ row.period_debit|peso:True }}</td>
+        <td class="text-end">{{ row.period_credit|peso:True }}</td>
+        <td class="text-end">{{ row.debit|peso:True }}</td>
+        <td class="text-end">{{ row.credit|peso:True }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="text-center text-muted py-4">Nothing has been posted yet.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td></td><td>Total</td><td></td><td class="text-end">{{ report.totals.3|peso }}</td><td class="text-end">{{ report.totals.4|peso }}</td><td class="text-end">{{ report.total_debit|peso }}</td><td class="text-end">{{ report.total_credit|peso }}</td></tr></tfoot>
+  </table>
+</div>
+{% endblock %}

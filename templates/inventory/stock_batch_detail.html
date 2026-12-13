@@ -79,6 +79,7 @@
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Date Received</div><div class="col-7">{{ batch.date_received|date:"M j, Y" }}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Supplier</div><div class="col-7">{{ batch.supplier.name|default:"—" }}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Invoice/DR No.</div><div class="col-7">{{ batch.invoice_number|default:"—" }}</div></div>
+        <div class="row mb-2"><div class="col-5 fw-bold text-muted">Location</div><div class="col-7">{% if batch.location %}<i class="bi bi-geo-alt text-danger"></i> {{ batch.location }}{% else %}—{% endif %}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Unit Cost</div><div class="col-7">₱{{ batch.unit_cost|floatformat:"2g" }}
           {% with badge=batch.cost_badge %}<span class="badge {{ badge.1 }} ms-1">{{ badge.0 }}</span>{% endwith %}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Previous Delivery Cost</div><div class="col-7">
@@ -89,7 +90,7 @@
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Margin</div><div class="col-7 {% if batch.margin <= 0 %}text-danger{% endif %}">₱{{ batch.margin|floatformat:"2g" }}{% if batch.margin_percent is not None %} ({{ batch.margin_percent|floatformat:1 }}%){% endif %}
           <div class="small text-muted">At current selling price ₱{{ batch.product.selling_price|floatformat:"2g" }}</div></div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Expiry Date</div><div class="col-7">{{ batch.expiry_date|date:"M j, Y"|default:"—" }}</div></div>
-        <div class="row mb-2"><div class="col-5 fw-bold text-muted">Received By</div><div class="col-7">{{ batch.received_by.get_full_name|default:batch.received_by.username|default:"—" }}</div></div>
+        <div class="row mb-2"><div class="col-5 fw-bold text-muted">Received By</div><div class="col-7">{{ batch.received_by|default:"—" }}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Recorded</div><div class="col-7">{{ batch.created_at|date:"M j, Y g:i A" }}</div></div>
         <div class="row mb-2"><div class="col-5 fw-bold text-muted">Remarks</div><div class="col-7">{{ batch.remarks|linebreaksbr|default:"—" }}</div></div>
       </div>
@@ -104,7 +105,7 @@
           <table class="table table-hover align-middle">
             <thead>
               <tr>
-                <th>Date</th><th>Movement</th><th>Reference</th>
+                <th>Date</th><th>Movement</th><th>Reference</th><th>Fetched From</th>
                 <th class="text-end">Quantity</th><th class="text-end">Unit Cost</th><th class="text-end">Cost</th><th>User</th>
               </tr>
             </thead>
@@ -114,13 +115,14 @@
                 <td class="text-nowrap">{{ c.created_at|date:"M j, Y g:i A" }}</td>
                 <td><span class="badge bg-secondary">{{ c.get_movement_type_display }}</span></td>
                 <td>{{ c.reference|default:"—" }}{% if c.remarks %}<div class="small text-muted">{{ c.remarks }}</div>{% endif %}</td>
+                <td>{% if c.location_name %}<i class="bi bi-geo-alt text-danger"></i> {{ c.location_name }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
                 <td class="text-end text-danger">−{{ c.quantity }}</td>
                 <td class="text-end text-nowrap">₱{{ c.unit_cost|floatformat:"2g" }}</td>
                 <td class="text-end text-nowrap">₱{{ c.total_cost|floatformat:"2g" }}</td>
-                <td>{{ c.created_by.get_full_name|default:c.created_by.username|default:"—" }}</td>
+                <td>{{ c.created_by|default:"—" }}</td>
               </tr>
               {% empty %}
-              <tr><td colspan="7" class="text-center text-muted py-4">Nothing has been taken from this batch yet.</td></tr>
+              <tr><td colspan="8" class="text-center text-muted py-4">Nothing has been taken from this batch yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>

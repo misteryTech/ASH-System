@@ -1,0 +1,37 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block extra_filters %}
+<div class="col-md-4">
+  <label class="form-label small mb-1" for="account">Account</label>
+  <select name="account" id="account" class="form-select">
+    {% for a in accounts %}<option value="{{ a.pk }}" {% if a.pk == account.pk %}selected{% endif %}>{{ a }}{% if not a.is_active %} (inactive){% endif %}</option>{% endfor %}
+  </select>
+</div>
+{% endblock %}
+{% block report_body %}
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Date</th><th>Entry</th><th>Description</th><th>Memo</th><th class="text-end">Debit</th><th class="text-end">Credit</th><th class="text-end">Balance</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr class="table-light"><td></td><td></td><td class="fw-semibold">Opening balance</td><td></td><td></td><td></td><td class="text-end fw-semibold">{{ report.opening|peso }}</td><td></td></tr>
+      {% for row in report.lines %}
+      <tr>
+        <td class="text-nowrap">{{ row.entry.date|date:"M d, Y" }}</td>
+        <td class="text-nowrap">{% if printing %}{{ row.entry.entry_number }}{% else %}<a href="{% url 'accounting:journal_detail' row.entry.pk %}">{{ row.entry.entry_number }}</a>{% endif %}
+          {% if row.entry.status == 'REVERSED' %}<span class="badge bg-secondary">Reversed</span>{% endif %}</td>
+        <td>{{ row.entry.description }}</td>
+        <td class="small text-muted">{{ row.line.memo }}</td>
+        <td class="text-end">{{ row.line.debit|peso:True }}</td>
+        <td class="text-end">{{ row.line.credit|peso:True }}</td>
+        <td class="text-end">{{ row.balance|peso }}</td>
+        <td class="small">{% if not printing %}{% with url=row.entry.source_url %}{% if url %}<a href="{{ url }}">{{ row.entry.get_source_type_display }}</a>{% else %}{{ row.entry.get_source_type_display }}{% endif %}{% endwith %}{% else %}{{ row.entry.get_source_type_display }}{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="text-center text-muted py-4">No postings to this account in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td></td><td></td><td>Closing balance</td><td></td><td class="text-end">{{ report.total_debit|peso }}</td><td class="text-end">{{ report.total_credit|peso }}</td><td class="text-end">{{ report.closing|peso }}</td><td></td></tr></tfoot>
+  </table>
+</div>
+<p class="small text-muted mb-0">Balances are shown in the account's normal direction ({{ account.get_normal_balance_display|lower }}); brackets mean the opposite.</p>
+{% endblock %}

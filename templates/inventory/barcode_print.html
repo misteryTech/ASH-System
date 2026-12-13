@@ -125,7 +125,7 @@
     <div class="label">
       <div class="name">{{ product.name }}</div>
       <div class="meta">SKU: {{ product.sku }}{% if product.brand %} · {{ product.brand.name }}{% endif %}{% if product.size %} · {{ product.size }}{% endif %}</div>
-      <img src="{% url 'inventory:product_barcode_image' product.pk %}" alt="Barcode">
+      <img src="{% url 'inventory:product_barcode_image' product.pk %}?label=1" alt="Barcode">
       <div class="code-row">
         <span class="cost-code">{{ label.cost_code }}</span>
         <span class="price">₱{{ product.selling_price|floatformat:"2g" }}</span>

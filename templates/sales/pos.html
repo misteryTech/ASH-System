@@ -1,0 +1,440 @@
+{% extends 'base/base.html' %}
+{% load static asset_tags %}
+
+{% block title %}Point of Sale{% endblock %}
+{% block page_title %}Point of Sale{% endblock %}
+{% block breadcrumb %}POS{% endblock %}
+
+{# POS: no page title / breadcrumb bar and no footer, so the whole sale fits on screen #}
+{% block pagetitle %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block extra_css %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ---- POS typeface: Inter, with even-width digits so prices line up ---- */
+  .pos-app, .pos-app .btn, .pos-app .form-control, .pos-app .input-group-text,
+  .pos-app .card-title, .pos-app .modal-title, .pos-app .list-group-item {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .pos-app { font-feature-settings: "tnum" 1, "cv11" 1; letter-spacing: -.005em; }
+  .pos-app .card-title { font-weight: 700; letter-spacing: -.01em; }
+
+  /* ---- One button scale for the whole POS ----
+     regular  2.5rem  : every normal button (categories, payment, cash, discount, add to cart)
+     compact  2.25rem : the − / + quantity steppers (square)
+     primary  3.25rem : Complete Sale
+     links (Clear / Change / Remove) stay text-sized but share one font size. */
+  .pos-app .btn {
+    --pos-btn-h: 2.5rem;
+    min-height: var(--pos-btn-h);
+    padding: 0 1rem;
+    font-size: .9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    border-radius: .5rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  }
+  .pos-app .btn-group > .btn { flex: 1 1 0; padding: 0 .5rem; text-align: center; }
+  .pos-app .btn-link { min-height: 0; padding: 0; font-size: .85rem; font-weight: 600; text-decoration: none; }
+  .pos-app .btn-link:hover { text-decoration: underline; }
+  .pos-app .pos-qty .btn { --pos-btn-h: 2.25rem; width: 2.25rem; padding: 0; font-size: 1.1rem; }
+  .pos-app .pos-qty input { height: 2.25rem; font-weight: 600; }
+  .pos-app #pos-submit { --pos-btn-h: 3.25rem; font-size: 1.1rem; font-weight: 700; border-radius: .65rem; }
+  .pos-app .pos-card .btn { width: 100%; }
+  .pos-app .pos-btn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+  .pos-app .pos-btn-grid .btn { padding: 0 .25rem; }
+  .pos-app .input-group > .btn { border-radius: 0 .375rem .375rem 0; }
+  .pos-app .modal-footer .btn { min-width: 7rem; }
+
+  /* ---- keyboard shortcut hints (keys set by the Administrator) ---- */
+  .pos-kbd { display: inline-block; font: 600 .68rem/1 "Inter", system-ui, sans-serif; padding: .2rem .35rem;
+             border: 1px solid currentColor; border-radius: .3rem; opacity: .7; margin-left: .35rem; letter-spacing: 0; }
+  .input-group-text .pos-kbd { margin-left: .4rem; }
+  .pos-help-btn { border-radius: 0 .5rem .5rem 0 !important; }
+  .pos-help-btn .pos-kbd { margin-left: .1rem; }
+  .pos-help-heading { font-weight: 700; color: #012970; display: flex; align-items: center; gap: .45rem; margin-bottom: .75rem; }
+  .pos-help-group { background: #f8f9fc; border: 1px solid #e3e8ef; border-radius: .6rem; padding: .75rem; height: 100%; }
+  .pos-help-group-title { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+                          color: #6c7a91; display: flex; gap: .4rem; margin-bottom: .5rem; }
+  .pos-help-row { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; font-size: .9rem; }
+  .pos-help-row .pos-kbd-lg { min-width: 3.4rem; text-align: center; }
+  .pos-help-tips { padding-left: 1.1rem; margin-bottom: 0; font-size: .9rem; }
+  .pos-help-tips li { margin-bottom: .45rem; }
+  .pos-kbd-lg { font-size: .85rem; padding: .3rem .5rem; opacity: 1; color: #012970; background: #f4f6fb; border-color: #cfd6e4; margin: 0; }
+  .pos-key-flash { animation: pos-key-flash .35s ease-out; }
+  @keyframes pos-key-flash { from { box-shadow: 0 0 0 .3rem rgba(13, 110, 253, .35); } to { box-shadow: 0 0 0 0 rgba(13, 110, 253, 0); } }
+
+  .pos-search .form-control { font-size: 1.05rem; }
+  .pos-chips { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; }
+  .pos-chips .btn { white-space: nowrap; border-radius: 2rem; }
+  .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 1rem; }
+  .pos-card { border: 1px solid #e3e8ef; border-radius: .75rem; background: #fff; overflow: hidden;
+              display: flex; flex-direction: column; transition: box-shadow .15s, transform .15s; }
+  .pos-card:hover { box-shadow: 0 6px 18px rgba(1, 41, 112, .12); transform: translateY(-2px); }
+  .pos-card.is-out { opacity: .55; }
+  .pos-card-img { aspect-ratio: 1 / 1; background: #f4f6fb; display: flex; align-items: center; justify-content: center; position: relative; }
+  .pos-card-img img { width: 100%; height: 100%; object-fit: cover; }
+  .pos-card-img .bi { font-size: 2.5rem; color: #b5bfd3; }
+  .pos-card-img .badge { position: absolute; top: .5rem; left: .5rem; }
+  .pos-card-body { padding: .75rem; display: flex; flex-direction: column; gap: .2rem; flex: 1; }
+  .pos-card-brand { font-size: .75rem; color: #6c7a91; text-transform: uppercase; letter-spacing: .03em; }
+  .pos-card-name { font-weight: 600; color: #012970; line-height: 1.25; min-height: 2.5em;
+                   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pos-card-price { font-size: 1.15rem; font-weight: 700; color: #198754; }
+  .pos-card-price s { font-size: .8rem; color: #8a94a6; font-weight: 400; margin-left: .25rem; }
+  .pos-card-stock { font-size: .78rem; }
+  /* Payment buttons: 2 × 2, short names, shortcut key on the right. */
+  .pos-pay-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+  .pos-app .pos-pay-btn { justify-content: flex-start; gap: .45rem; padding: 0 .65rem; font-size: .88rem;
+                          white-space: nowrap; min-width: 0; border-radius: .5rem; }
+  .pos-pay-btn .bi { font-size: 1rem; flex: 0 0 auto; }
+  .pos-pay-btn .pos-pay-name { overflow: hidden; text-overflow: ellipsis; }
+  .pos-pay-btn .pos-kbd { margin-left: auto; flex: 0 0 auto; }
+  .pos-credit-panel { border: 1px solid #b6effb; background: #f0fbfe; border-radius: .6rem; padding: .6rem .75rem; }
+  .pos-credit-figures { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .75rem; margin-top: .4rem; font-size: .82rem; }
+  .pos-credit-figures span { display: block; color: #6c7a91; font-size: .72rem; }
+  .pos-cart-summary { display: flex; align-items: center; gap: .65rem; width: 100%; text-align: left; margin-top: .5rem;
+                      border: 1px dashed #b5c2dc; border-radius: .65rem; background: #f8f9fc; padding: .6rem .7rem; color: inherit; }
+  .pos-cart-summary:hover, .pos-cart-summary:focus-visible { border-color: #4154f1; background: #eef1ff; outline: none; }
+  .pos-cart-summary-icon { flex: 0 0 auto; width: 2.4rem; height: 2.4rem; border-radius: 50%; display: grid; place-items: center;
+                           background: #e0e6ff; color: #4154f1; font-size: 1.15rem; }
+  .pos-cart-summary-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .pos-cart-summary-body strong { color: #012970; }
+  .pos-cart-summary-body small { color: #6c7a91; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pos-cart-summary-open { flex: 0 0 auto; font-size: .8rem; font-weight: 600; color: #4154f1; white-space: nowrap; }
+  .pos-cart-summary.is-empty .pos-cart-summary-open { display: none; }
+  .pos-cart-summary.pos-bump { animation: pos-bump .45s ease-out; }
+  @keyframes pos-bump { 0% { box-shadow: 0 0 0 0 rgba(65, 84, 241, .45); } 100% { box-shadow: 0 0 0 .6rem rgba(65, 84, 241, 0); } }
+  #cartItemsModal .modal-body { min-height: 8rem; }
+  #cartItemsModal .pos-line:last-child { border-bottom: 0; }
+
+  /* ---- Layout: the cart floats beside the products ----
+     On a wide screen the cart stays pinned below the header while the
+     product list scrolls. It never grows past the screen: the item list
+     scrolls inside it, so the totals, payment and Complete Sale button are
+     always in view. The search bar stays pinned at the top of the products. */
+  .pos-app { --pos-top: 72px; }  /* 60px header + gap */
+  @media (min-width: 992px) {
+    #main:has(.pos-app) { padding-top: 12px; padding-bottom: 12px; }
+    .pos-app .pos-search-card { position: sticky; top: var(--pos-top); z-index: 5; margin-bottom: 1rem;
+                                box-shadow: 0 6px 16px rgba(1, 41, 112, .08); }
+    .pos-cart { position: sticky; top: var(--pos-top); margin-bottom: 0;
+                max-height: calc(100vh - var(--pos-top) - 12px); display: flex; flex-direction: column; }
+    .pos-cart > .card-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-bottom: 1rem; }
+    .pos-cart #pos-checkout { flex: 0 0 auto; border-top: 1px solid #e3e8ef; margin-top: .25rem; }
+    .pos-cart #pos-checkout > .mt-3:first-of-type { margin-top: .6rem !important; }
+  }
+  .pos-line { display: flex; gap: .5rem; align-items: center; padding: .6rem 0; border-bottom: 1px dashed #e3e8ef; }
+  .pos-line-name { font-weight: 600; font-size: .9rem; line-height: 1.2; }
+  .pos-qty { display: flex; align-items: center; gap: .25rem; }
+  .pos-qty input { width: 3.5rem; text-align: center; padding: .15rem; }
+  .pos-total { font-size: 1.6rem; font-weight: 700; color: #012970; }
+  .pos-empty { text-align: center; color: #8a94a6; padding: 2rem 0; }
+  .pos-empty .bi { font-size: 2.5rem; display: block; margin-bottom: .5rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4 pos-app">
+
+  <!-- Catalog -->
+  <div class="col-lg-8">
+    <div class="card mb-3 pos-search-card">
+      <div class="card-body pt-3">
+        <div class="input-group input-group-lg pos-search mb-3">
+          <span class="input-group-text" data-shortcut="search"><i class="bi bi-upc-scan"></i></span>
+          <input type="search" id="pos-search" class="form-control" autocomplete="off" autofocus
+                 placeholder="Search name, SKU, brand — or scan a barcode and press Enter">
+          <button type="button" class="btn btn-outline-secondary pos-help-btn" data-bs-toggle="modal" data-bs-target="#posHelpModal"
+                  title="Help: keyboard shortcuts and tips (press ?)" aria-label="Help: keyboard shortcuts and tips">
+            <i class="bi bi-question-circle"></i><span class="d-none d-xl-inline">Help</span><kbd class="pos-kbd">?</kbd>
+          </button>
+        </div>
+        <div class="pos-chips" id="pos-categories">
+          <button type="button" class="btn btn-sm btn-primary" data-category="">All</button>
+          {% for category in categories %}
+          <button type="button" class="btn btn-sm btn-outline-primary" data-category="{{ category.pk }}">{{ category.name }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="text-muted small" id="pos-result-count"></span>
+      <div class="form-check form-switch small">
+        <input class="form-check-input" type="checkbox" id="pos-in-stock-only">
+        <label class="form-check-label" for="pos-in-stock-only">In stock only</label>
+      </div>
+    </div>
+    <div class="pos-grid" id="pos-grid"></div>
+    <div class="pos-empty d-none" id="pos-no-results"><i class="bi bi-search"></i>No products match your search.</div>
+  </div>
+
+  <!-- Cart -->
+  <div class="col-lg-4">
+    <div class="card pos-cart">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title py-2 mb-0"><i class="bi bi-cart3 me-1"></i>Cart <span class="badge bg-primary rounded-pill" id="pos-cart-count">0</span></h5>
+          <button type="button" class="btn btn-sm btn-link text-danger" id="pos-clear" data-shortcut="clear_cart">Clear</button>
+        </div>
+
+        <!-- Customer -->
+        <div class="mb-2">
+          <div id="pos-customer-picker" class="position-relative">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text" data-shortcut="customer"><i class="bi bi-person"></i></span>
+              <input type="search" class="form-control" id="pos-customer-search" autocomplete="off"
+                     placeholder="Customer: search name or phone (optional)" aria-label="Find customer">
+              {% if can_register_customer %}
+              <a class="btn btn-outline-secondary" href="{% url 'sales:customer_create' %}?next=pos" title="Register a new customer"><i class="bi bi-person-plus"></i></a>
+              {% endif %}
+            </div>
+            <div class="list-group position-absolute shadow-sm d-none" id="pos-customer-results" style="z-index:1050; min-width:280px;"></div>
+          </div>
+          <div class="d-none align-items-center justify-content-between border rounded px-2 py-1 bg-light" id="pos-customer-selected">
+            <div>
+              <i class="bi bi-person-check text-primary"></i>
+              <span class="fw-semibold" id="pos-customer-name"></span>
+              <span class="badge bg-warning text-dark ms-1 d-none" id="pos-customer-vip"><i class="bi bi-star-fill"></i> <span></span></span>
+            </div>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" id="pos-customer-clear">Change</button>
+          </div>
+        </div>
+
+        <!-- Cart summary: the items themselves are in the Cart Items window -->
+        <button type="button" class="pos-cart-summary" id="pos-cart-summary" data-bs-toggle="modal" data-bs-target="#cartItemsModal"
+                data-shortcut="view_cart" aria-describedby="pos-cart-summary-text">
+          <span class="pos-cart-summary-icon"><i class="bi bi-basket2"></i></span>
+          <span class="pos-cart-summary-body" id="pos-cart-summary-text">
+            <strong id="pos-cart-summary-count">Cart is empty</strong>
+            <small id="pos-cart-summary-last">Scan or tap a product to add it.</small>
+          </span>
+          <span class="pos-cart-summary-open" id="pos-cart-summary-open">View items <i class="bi bi-chevron-right"></i></span>
+        </button>
+
+        <div class="alert alert-info py-2 px-3 small mt-2 mb-0 d-none" id="pos-order-banner">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div><i class="bi bi-receipt me-1"></i><strong id="pos-order-label"></strong>
+              <div class="text-muted" id="pos-order-note"></div>
+              <div>Check the items with the customer, then take payment.</div></div>
+            <button type="button" class="btn btn-sm btn-link p-0 text-nowrap" id="pos-order-detach" title="Sell without linking this counter order">Unlink</button>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'sales:checkout' %}" id="pos-checkout">
+          {% csrf_token %}
+          <input type="hidden" name="cart" id="pos-cart-field">
+          <input type="hidden" name="order_id" id="pos-order-field">
+          <input type="hidden" name="customer_id" id="pos-customer-field">
+          <input type="hidden" name="discount_type" id="pos-discount-type">
+          <input type="hidden" name="discount_value" id="pos-discount-value">
+          <input type="hidden" name="discount_reason" id="pos-discount-reason">
+
+          <div class="mt-3">
+            <div class="d-flex justify-content-between"><span class="text-muted">Subtotal</span><span id="pos-subtotal">₱0.00</span></div>
+            <div class="d-flex justify-content-between text-success d-none" id="pos-discount-row">
+              <span><i class="bi bi-tag-fill"></i> <span id="pos-discount-label">Discount</span></span>
+              <span id="pos-discount-amount">−₱0.00</span>
+            </div>
+          </div>
+          {% if pos_settings.canDiscount %}
+          <div class="d-flex gap-2 mt-2">
+            <button type="button" class="btn btn-sm btn-outline-success flex-grow-1" id="pos-discount-btn" data-shortcut="discount" data-bs-toggle="modal" data-bs-target="#discountModal">
+              <i class="bi bi-percent me-1"></i>Discount
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger d-none" id="pos-discount-remove" title="Remove manual discount"><i class="bi bi-x-lg"></i></button>
+          </div>
+          {% endif %}
+
+          <div class="d-flex justify-content-between align-items-end my-3">
+            <span class="text-muted">Total</span>
+            <span class="pos-total" id="pos-total">₱0.00</span>
+          </div>
+
+          <label class="form-label small text-muted mb-1">Payment</label>
+          <div class="pos-pay-grid mb-3" role="radiogroup" aria-label="Payment method">
+            {% for value, label, button in payment_methods %}
+            <input type="radio" class="btn-check" name="payment_method" id="pay-{{ value }}" value="{{ value }}" {% if forloop.first %}checked{% endif %}>
+            <label class="btn btn-outline-primary pos-pay-btn" for="pay-{{ value }}" data-shortcut="pay_{{ value|lower|cut:'_' }}" title="{{ label }}">
+              <i class="bi {{ button.1 }}" aria-hidden="true"></i><span class="pos-pay-name">{{ button.0 }}</span>
+            </label>
+            {% endfor %}
+          </div>
+
+          <div id="pos-reference-box" class="d-none mb-3">
+            <label for="pos-reference" class="form-label small text-muted mb-1" id="pos-reference-label">Transaction no.</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-receipt"></i></span>
+              <input type="text" class="form-control" name="payment_reference" id="pos-reference" maxlength="64"
+                     autocomplete="off" spellcheck="false" placeholder="">
+            </div>
+            <div class="form-text" id="pos-reference-help"></div>
+          </div>
+
+          <div id="pos-credit-box" class="d-none mb-3" aria-live="polite">
+            <div class="pos-credit-panel">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <i class="bi bi-credit-card-2-front text-info"></i>
+                <strong id="pos-credit-title">Store credit</strong>
+              </div>
+              <div id="pos-credit-message" class="small"></div>
+              <div id="pos-credit-figures" class="pos-credit-figures d-none">
+                <div><span>Limit</span><strong id="pos-credit-limit"></strong></div>
+                <div><span>Owes now</span><strong id="pos-credit-balance" class="text-danger"></strong></div>
+                <div><span>Available</span><strong id="pos-credit-available" class="text-success"></strong></div>
+                <div><span>Owes after sale</span><strong id="pos-credit-after"></strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="pos-cash-box">
+            <label for="pos-tendered" class="form-label small text-muted mb-1">Cash received</label>
+            <div class="input-group mb-2">
+              <span class="input-group-text">₱</span>
+              <input type="number" min="0" step="0.01" inputmode="decimal" class="form-control" name="amount_tendered" id="pos-tendered" placeholder="0.00">
+            </div>
+            <div class="pos-btn-grid mb-2" id="pos-quick-cash">
+              <button type="button" class="btn btn-sm btn-light border" data-cash="exact" data-shortcut="exact_cash">Exact</button>
+              <button type="button" class="btn btn-sm btn-light border" data-cash="100">₱100</button>
+              <button type="button" class="btn btn-sm btn-light border" data-cash="500">₱500</button>
+              <button type="button" class="btn btn-sm btn-light border" data-cash="1000">₱1,000</button>
+            </div>
+            <div class="d-flex justify-content-between mb-3">
+              <span class="text-muted">Change</span>
+              <span class="fw-bold fs-5" id="pos-change">₱0.00</span>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-success btn-lg w-100" id="pos-submit" data-shortcut="complete_sale" disabled>
+            <i class="bi bi-check2-circle me-1"></i>Complete Sale
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% if pos_settings.canDiscount %}
+<!-- Cart items: everything added to the sale, with quantity controls -->
+<div class="modal fade pos-app" id="cartItemsModal" tabindex="-1" aria-labelledby="cartItemsTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="cartItemsTitle"><i class="bi bi-cart3 me-2 text-primary"></i>Cart Items <span class="badge bg-primary rounded-pill ms-1" id="pos-cart-modal-count">0</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="pos-cart-items" id="pos-cart-items"></div>
+        <div class="pos-empty" id="pos-cart-empty"><i class="bi bi-cart"></i>Cart is empty.<br>Scan or tap a product to add it.</div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <div><span class="text-muted">Subtotal</span> <strong class="fs-5 ms-1" id="pos-cart-modal-subtotal">₱0.00</strong></div>
+        <button type="button" class="btn btn-primary px-4" data-bs-dismiss="modal"><i class="bi bi-check2 me-1"></i>Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- POS helper: keyboard shortcuts (set by the Administrator) and cashier tips -->
+<div class="modal fade pos-app" id="posHelpModal" tabindex="-1" aria-labelledby="posHelpModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="posHelpModalTitle"><i class="bi bi-question-circle me-2 text-primary"></i>POS Helper</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <h6 class="pos-help-heading"><i class="bi bi-keyboard"></i>Keyboard shortcuts</h6>
+        {% if shortcut_groups %}
+        <div class="row g-3 mb-1">
+          {% for group in shortcut_groups %}
+          <div class="col-md-4">
+            <div class="pos-help-group">
+              <div class="pos-help-group-title"><i class="bi {{ group.icon }}"></i>{{ group.title }}</div>
+              {% for row in group.rows %}
+              <div class="pos-help-row"><kbd class="pos-kbd pos-kbd-lg">{{ row.key }}</kbd><span>{{ row.label }}</span></div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="text-muted small mb-3">Keys are set by the Administrator in Store Settings and work even while typing in a box. <kbd class="pos-kbd">?</kbd> opens this helper; <kbd class="pos-kbd">Esc</kbd> closes it.</p>
+        {% else %}
+        <p class="text-muted small mb-3">Keyboard shortcuts are switched off. The Administrator can turn them on in Store Settings.</p>
+        {% endif %}
+
+        <h6 class="pos-help-heading"><i class="bi bi-lightbulb"></i>Tips</h6>
+        <ul class="pos-help-tips">
+          <li><strong>Scan a barcode</strong> into the search box — the item goes straight into the cart. Typing a name and pressing Enter adds it when only one product matches.</li>
+          <li><strong>Old price label?</strong> If a scanned label shows a different price, you'll be asked to confirm. Tell the customer the current price; the Owner is notified when you proceed.</li>
+          <li><strong>GCash / Maya and card</strong> payments need the reference or approval number from the customer's confirmation or the terminal slip.</li>
+          <li><strong>VIP customers</strong> get their discount automatically once you pick them under Customer.</li>
+          <li><strong>The cart is saved</strong> on this computer — refreshing the page or a failed checkout won't lose it.</li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Got it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Discount modal -->
+<div class="modal fade pos-app" id="discountModal" tabindex="-1" aria-labelledby="discountModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="pos-discount-form" novalidate>
+      <div class="modal-header">
+        <h5 class="modal-title" id="discountModalTitle"><i class="bi bi-percent me-2 text-success"></i>Discount</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="btn-group w-100 mb-3" role="group" aria-label="Discount type">
+          <input type="radio" class="btn-check" name="dtype" id="dtype-percent" value="PERCENT" checked>
+          <label class="btn btn-outline-success" for="dtype-percent">Percent (%)</label>
+          <input type="radio" class="btn-check" name="dtype" id="dtype-amount" value="AMOUNT">
+          <label class="btn btn-outline-success" for="dtype-amount">Amount (₱)</label>
+        </div>
+        <div class="pos-btn-grid mb-2" id="pos-discount-presets">
+          <button type="button" class="btn btn-sm btn-light border" data-percent="5">5%</button>
+          <button type="button" class="btn btn-sm btn-light border" data-percent="10">10%</button>
+          <button type="button" class="btn btn-sm btn-light border" data-percent="15">15%</button>
+          <button type="button" class="btn btn-sm btn-light border" data-percent="20">20%</button>
+        </div>
+        <label for="pos-discount-input" class="form-label">Discount</label>
+        <div class="input-group mb-1">
+          <span class="input-group-text d-none" id="pos-discount-peso">₱</span>
+          <input type="number" min="0" step="0.01" inputmode="decimal" class="form-control" id="pos-discount-input" required>
+          <span class="input-group-text" id="pos-discount-pct">%</span>
+        </div>
+        <div class="form-text mb-3" id="pos-discount-preview"></div>
+        <label for="pos-discount-reason-input" class="form-label">Reason <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="pos-discount-reason-input" maxlength="200" required
+               placeholder="e.g. Loyal customer, damaged box, bulk order">
+        <div class="text-danger small mt-2 d-none" id="pos-discount-error"></div>
+        {% if pos_settings.discountCap %}
+        <div class="form-text mt-2"><i class="bi bi-info-circle"></i> You can give up to {{ pos_settings.discountCap|floatformat:"-2" }}% off.</div>
+        {% endif %}
+        <div class="form-text"><i class="bi bi-info-circle"></i> A manual discount replaces the customer's VIP discount.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-success px-4">Apply Discount</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{{ products_data|json_script:"pos-products" }}
+{{ customers_data|json_script:"pos-customers" }}
+{{ pos_settings|json_script:"pos-settings" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>window.POS_CART_KEY = "pos-cart:{{ request.user.pk }}";</script>
+<script src="{% versioned_static 'assets/js/pos.js' %}"></script>
+{% endblock %}

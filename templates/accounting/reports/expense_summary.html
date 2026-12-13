@@ -1,0 +1,23 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Code</th><th>Account</th>{% for m in report.months %}<th class="text-end">{{ m }}</th>{% endfor %}<th class="text-end">Total</th></tr></thead>
+    <tbody>
+      {% for row in report.accounts %}
+      <tr>
+        <td>{{ row.account.code }}</td>
+        <td>{% if printing %}{{ row.account.name }}{% else %}<a href="{% url 'accounting:report_general_ledger' %}?account={{ row.account.pk }}&date_from={{ date_from|date:'Y-m-d' }}&date_to={{ date_to|date:'Y-m-d' }}">{{ row.account.name }}</a>{% endif %}</td>
+        {% for v in row.values %}<td class="text-end">{{ v|peso:True }}</td>{% endfor %}
+        <td class="text-end fw-semibold">{{ row.total|peso }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="3" class="text-center text-muted py-4">No expenses in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td></td><td>Total</td>{% for v in report.month_totals %}<td class="text-end">{{ v|peso }}</td>{% endfor %}<td class="text-end">{{ report.grand_total|peso }}</td></tr></tfoot>
+  </table>
+</div>
+<p class="small text-muted mb-0">All expense accounts except Cost of Goods Sold, including cash short and inventory losses.</p>
+{% endblock %}

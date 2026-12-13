@@ -1,0 +1,85 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}Receipt {{ sale.receipt_number }}{% endblock %}
+{% block page_title %}Receipt{% endblock %}
+{% block breadcrumb %}{{ sale.receipt_number }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .receipt { max-width: 380px; margin: 0 auto; font-family: "Courier New", monospace; font-size: .9rem; }
+  .receipt hr { border-top: 1px dashed #333; opacity: 1; margin: .6rem 0; }
+  .receipt .row-line { display: flex; justify-content: space-between; gap: .5rem; }
+  .receipt img.store-icon { height: 56px; width: 56px; object-fit: contain; }
+  @media print {
+    #header, #sidebar, .pagetitle, .no-print, #footer, .back-to-top, .alert { display: none !important; }
+    #main { margin: 0 !important; padding: 0 !important; }
+    .card { border: 0 !important; box-shadow: none !important; }
+    body { background: #fff; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-center gap-2 mb-3 no-print">
+  <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print Receipt</button>
+  {% if can.pos_sell %}<a href="{% url 'sales:pos' %}" class="btn btn-success"><i class="bi bi-plus-circle me-1"></i>New Sale</a>{% endif %}
+  <a href="{% url 'sales:sale_list' %}" class="btn btn-outline-secondary">Sales History</a>
+</div>
+
+<div class="card">
+  <div class="card-body pt-4">
+    <div class="receipt">
+      <div class="text-center">
+        <img class="store-icon mb-1" src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="">
+        <div class="fw-bold fs-5">{{ store.name }}</div>
+        <div>OFFICIAL RECEIPT</div>
+      </div>
+      <hr>
+      <div class="row-line"><span>Receipt No.</span><span>{{ sale.receipt_number }}</span></div>
+      <div class="row-line"><span>Date</span><span>{{ sale.created_at|date:"M d, Y g:i A" }}</span></div>
+      <div class="row-line"><span>Cashier</span><span>{{ sale.cashier_name|default:"—" }}</span></div>
+      {% if sale.customer_name %}<div class="row-line"><span>Customer</span><span>{{ sale.customer_name }}{% if sale.discount_type == "VIP" %} (VIP){% endif %}</span></div>{% endif %}
+      <hr>
+      {% for item in sale.items.all %}
+      <div>{{ item.product_name }}</div>
+      <div class="row-line text-muted">
+        <span>{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}</span>
+        <span class="text-dark">₱{{ item.line_total|floatformat:"2g" }}</span>
+      </div>
+      {% endfor %}
+      <hr>
+      {% if sale.discount_amount %}
+      <div class="row-line"><span>Subtotal</span><span>₱{{ sale.subtotal|floatformat:"2g" }}</span></div>
+      <div class="row-line"><span>{{ sale.discount_label }}</span><span>−₱{{ sale.discount_amount|floatformat:"2g" }}</span></div>
+      {% if sale.discount_reason %}<div class="small text-muted">Reason: {{ sale.discount_reason }}</div>{% endif %}
+      {% endif %}
+      <div class="row-line fw-bold fs-6"><span>TOTAL ({{ sale.item_count }} item{{ sale.item_count|pluralize }})</span><span>₱{{ sale.total|floatformat:"2g" }}</span></div>
+      <div class="row-line"><span>{{ sale.get_payment_method_display }}</span><span>₱{{ sale.amount_tendered|floatformat:"2g" }}</span></div>
+      {% if sale.payment_reference %}<div class="row-line"><span>{% if sale.payment_method == "CARD" %}Card Txn No.{% else %}Ref. No.{% endif %}</span><span>{{ sale.payment_reference }}</span></div>{% endif %}
+      {% if sale.payment_method == "CREDIT" %}
+      <div class="row-line"><span>Charged to account</span><span>{{ sale.customer_name }}</span></div>
+      <div class="row-line fw-semibold"><span>Balance owed now</span><span>₱{{ sale.credit_balance_after|default:0|floatformat:"2g" }}</span></div>
+      <div class="mt-4 pt-3 text-center small" style="border-top: 1px dashed #999;">
+        <div style="border-bottom: 1px solid #333; height: 2.2rem;"></div>
+        Customer signature — I agree to pay the amount above.
+      </div>
+      {% else %}
+      <div class="row-line"><span>Change</span><span>₱{{ sale.change_due|floatformat:"2g" }}</span></div>
+      {% endif %}
+      <hr>
+      <div class="text-center">Thank you for shopping!</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if is_new %}
+<script>
+  // The sale went through: empty this cashier's POS cart.
+  localStorage.removeItem("pos-cart:{{ request.user.pk }}");
+  localStorage.removeItem("pos-cart:{{ request.user.pk }}:meta");
+</script>
+{% endif %}
+{% endblock %}

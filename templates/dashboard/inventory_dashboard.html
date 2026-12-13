@@ -85,9 +85,9 @@
   </div>
 
   <div class="col-xxl-2 col-md-4">
-    <div class="card info-card">
+    <a href="{% url 'inventory:low_stock_list' %}" class="card info-card text-decoration-none">
       <div class="card-body">
-        <h5 class="card-title">Low Stock</h5>
+        <h5 class="card-title">Low Stock <span>| view list</span></h5>
         <div class="d-flex align-items-center">
           <div class="card-icon icon-red rounded-circle d-flex align-items-center justify-content-center">
             <i class="bi bi-exclamation-triangle"></i>
@@ -95,7 +95,7 @@
           <div class="ps-3"><h6>{{ low_stock_count }}</h6></div>
         </div>
       </div>
-    </div>
+    </a>
   </div>
 
 </div>

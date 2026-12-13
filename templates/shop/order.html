@@ -1,0 +1,110 @@
+{% extends 'base/base_front.html' %}
+{% load static asset_tags %}
+
+{% block title %}Order #{{ order.code }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  body { background: #f6f9ff; }
+  .order-number { font-size: 4rem; font-weight: 800; letter-spacing: .1em; color: #012970; line-height: 1; }
+  .order-barcode { max-width: 260px; width: 100%; }
+  .slip { display: none; }
+  @media print {
+    @page { size: 80mm auto; margin: 4mm; }
+    body { background: #fff !important; }
+    .no-print { display: none !important; }
+    .slip { display: block; width: 72mm; font-family: "Courier New", monospace; font-size: 11px; color: #000; }
+    .slip h1 { font-size: 15px; text-align: center; margin: 0 0 2px; font-weight: 700; }
+    .slip .center { text-align: center; }
+    .slip .big { font-size: 30px; font-weight: 800; letter-spacing: 2px; text-align: center; margin: 4px 0; }
+    .slip hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; opacity: 1; }
+    .slip table { width: 100%; border-collapse: collapse; }
+    .slip td { padding: 1px 0; vertical-align: top; }
+    .slip .r { text-align: right; white-space: nowrap; }
+    .slip img.bc { width: 100%; max-width: 68mm; display: block; margin: 4px auto; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 no-print" style="max-width: 560px">
+  <div class="text-center mb-3">
+    <a href="{% url 'shop:home' %}" class="text-decoration-none d-inline-flex align-items-center gap-2">
+      <img src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="" style="max-height: 32px">
+      <span class="fw-bold" style="color: #012970">{{ store.name }}</span>
+    </a>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-4 text-center">
+      {% if order.status == "PENDING" %}
+      <div class="text-muted">Your order number</div>
+      <div class="order-number my-2">#{{ order.code }}</div>
+      <img src="{% url 'shop:order_barcode' order.token %}" alt="Order barcode {{ order.scan_code }}" class="order-barcode my-2">
+      <div class="alert {% if order.serving_at %}alert-info{% else %}alert-warning{% endif %} mb-3" data-order-status="{% url 'shop:order_status' order.token %}" data-status="{{ order.status }}" data-reload>
+        <i class="bi bi-shop me-1"></i>Go to the counter, show this number (or the barcode) and pay <strong>₱{{ order.total|floatformat:"2g" }}</strong>.
+        <div class="fw-semibold mt-1{% if not order.serving_at %} d-none{% endif %}" data-live-serving><span class="spinner-grow spinner-grow-sm text-primary me-1" aria-hidden="true"></span><span data-live-who>{{ order.serving_by_name|default:"The cashier" }}</span> is checking your order now.</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-lg rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print order slip</button>
+      <div class="small text-muted mt-2"><span class="spinner-grow spinner-grow-sm text-success me-1" style="width: .5rem; height: .5rem" aria-hidden="true"></span>Live — this page changes as soon as the cashier confirms your payment.</div>
+      {% elif order.status == "PAID" %}
+      <div class="display-4 text-success"><i class="bi bi-check-circle-fill"></i></div>
+      <h4 class="mt-2">Paid — thank you!</h4>
+      <div class="text-muted">Order #{{ order.code }}{% if order.sale %} · receipt {{ order.sale.receipt_number }} · ₱{{ order.sale.total|floatformat:"2g" }}{% endif %}</div>
+      {% elif order.status == "CANCELLED" %}
+      <div class="display-4 text-danger"><i class="bi bi-x-circle-fill"></i></div>
+      <h4 class="mt-2">Order #{{ order.code }} was cancelled</h4>
+      {% if order.cancel_reason %}<div class="text-muted">{{ order.cancel_reason }}</div>{% endif %}
+      {% else %}
+      <div class="display-4 text-secondary"><i class="bi bi-clock-history"></i></div>
+      <h4 class="mt-2">Order #{{ order.code }} expired</h4>
+      <div class="text-muted">It was not paid on {{ order.order_date|date:"M d, Y" }}. Please send a new order.</div>
+      {% endif %}
+    </div>
+    <div class="card-body border-top px-4">
+      <table class="table table-sm mb-0">
+        <tbody>
+          {% for item in order.items.all %}
+          <tr><td>{{ item.product_name }}<div class="small text-muted">{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}</div></td><td class="text-end text-nowrap">₱{{ item.line_total|floatformat:"2g" }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr class="fw-bold"><td>Total ({{ order.item_count }} item{{ order.item_count|pluralize }})</td><td class="text-end">₱{{ order.total|floatformat:"2g" }}</td></tr></tfoot>
+      </table>
+      {% if order.status == "PENDING" %}<div class="small text-muted mt-2">Final prices are confirmed by the cashier when you pay.</div>{% endif %}
+    </div>
+  </div>
+  <div class="text-center mt-3"><a href="{% url 'shop:home' %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left"></i> Back to the shop</a></div>
+</div>
+{% if order.status == "PENDING" %}
+<div class="slip">
+  <h1>{{ store.name }}</h1>
+  <div class="center">ORDER SLIP — PAY AT THE COUNTER</div>
+  <hr>
+  <div class="center">Order number</div>
+  <div class="big">#{{ order.code }}</div>
+  <div class="center">{{ order.created_at|date:"M d, Y g:i A" }}</div>
+  {% if order.customer_name or order.customer_phone %}<div class="center">{{ order.customer_name }}{% if order.customer_phone %} · {{ order.customer_phone }}{% endif %}</div>{% endif %}
+  <hr>
+  <table>
+    {% for item in order.items.all %}
+    <tr><td colspan="2">{{ item.product_name }}</td></tr>
+    <tr><td>&nbsp;&nbsp;{{ item.quantity }} x ₱{{ item.unit_price|floatformat:"2g" }}</td><td class="r">₱{{ item.line_total|floatformat:"2g" }}</td></tr>
+    {% endfor %}
+  </table>
+  <hr>
+  <table><tr><td><strong>TOTAL ({{ order.item_count }} item{{ order.item_count|pluralize }})</strong></td><td class="r"><strong>₱{{ order.total|floatformat:"2g" }}</strong></td></tr></table>
+  {% if order.note %}<div>Note: {{ order.note }}</div>{% endif %}
+  <hr>
+  <img class="bc" src="{% url 'shop:order_barcode' order.token %}" alt="{{ order.scan_code }}">
+  <div class="center">Show this slip at the counter.</div>
+  {% if payment_options %}<div class="center">We accept: {% for pay in payment_options %}{{ pay.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  <div class="center">Prices are confirmed when you pay.<br>Valid today only.</div>
+</div>
+{% endif %}
+<script src="{% versioned_static 'assets/js/shop_live.js' %}"></script>
+{% if just_sent %}<script>
+  // The order was sent: empty the cart, and drop ?new=1 so a refresh does not do it again.
+  localStorage.removeItem("shop-order");
+  history.replaceState(null, "", location.pathname);
+</script>{% endif %}
+{% endblock %}

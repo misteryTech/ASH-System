@@ -1,0 +1,70 @@
+{% comment %}
+Shared pop-ups, included by base/base.html and base/base_front.html:
+- #messageModal: Django messages (success / error / warning / info), shown on page load.
+- #appDialog: confirm/notice dialog used by assets/js/modals.js
+  (data-confirm="..." on buttons/forms, window.appConfirm(), window.appAlert()).
+{% endcomment %}
+{% if messages %}
+<div class="modal fade" id="messageModal" tabindex="-1" aria-labelledby="messageModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header" data-message-header>
+        <h5 class="modal-title" id="messageModalTitle">
+          <i class="bi me-2" data-message-icon></i><span data-message-title>Notice</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        {% for message in messages %}
+        <div class="d-flex gap-2 align-items-start{% if not forloop.last %} mb-3{% endif %}" data-message-level="{{ message.tags }}">
+          <i class="bi fs-5 lh-1 message-icon"></i>
+          <div>{{ message }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary px-4" data-bs-dismiss="modal" data-message-ok>OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="appDialog" tabindex="-1" aria-labelledby="appDialogTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="appDialogTitle"><i class="bi me-2" data-dialog-icon></i><span data-dialog-title></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" data-dialog-body style="white-space: pre-line"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-dialog-cancel>Cancel</button>
+        <button type="button" class="btn btn-primary px-4" data-dialog-ok>OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- #rowDetailModal: the ⤢ button on table rows (assets/js/table_details.js) -->
+<div class="modal fade" id="rowDetailModal" tabindex="-1" aria-labelledby="rowDetailTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title text-truncate" id="rowDetailTitle"><i class="bi bi-arrows-angle-expand me-2 text-primary"></i><span data-row-title></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <dl class="row-detail-list mb-0" data-row-fields></dl>
+        <div class="row-detail-more d-none" data-row-more-wrap>
+          <h6 class="row-detail-heading"><i class="bi bi-info-circle me-1"></i>More details</h6>
+          <dl class="row-detail-list mb-0" data-row-more></dl>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <div class="d-flex flex-wrap gap-2" data-row-actions></div>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>

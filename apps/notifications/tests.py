@@ -142,7 +142,9 @@ class NotificationUiTests(TestCase):
         self.assertContains(resp, "Low stock: Belt")
 
     def test_no_bell_for_other_roles(self):
-        for role in (User.Roles.OWNER, User.Roles.INVENTORY, User.Roles.CASHIER, User.Roles.ACCOUNTING):
+        # Inventory In-Charges have the bell for stock alerts (inventory/tests/test_low_stock.py);
+        # Accounting has it for credit limit requests (sales/tests_credit_requests.py).
+        for role in (User.Roles.CEO, User.Roles.CASHIER):
             with self.subTest(role=role):
                 self.client.force_login(make_user(role))
                 resp = self.client.get(reverse("dashboard:index"))

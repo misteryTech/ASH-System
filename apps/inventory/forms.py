@@ -3,6 +3,8 @@ import datetime
 from django import forms
 from django.forms import inlineformset_factory
 
+from apps.accounting.services import PaymentTerms
+
 from .models import (
     OPTIONAL_PRODUCT_IMAGES,
     Brand,
@@ -10,6 +12,7 @@ from .models import (
     Manufacturer,
     Product,
     ProductAttributeValue,
+    StorageLocation,
     Supplier,
 )
 from .services import generate_sku
@@ -45,6 +48,28 @@ class BrandForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"class": INPUT_CLASS, "rows": 2}),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
+
+
+class LocationForm(forms.ModelForm):
+    class Meta:
+        model = StorageLocation
+        fields = ["name", "area", "description", "is_active"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. Shelf A-1"}),
+            "area": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. Front Store", "list": "location-areas"}),
+            "description": forms.Textarea(attrs={"class": INPUT_CLASS, "rows": 2}),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+
+
+def location_choices(current=None):
+    """Active locations, plus the current one even if it was deactivated."""
+    from django.db.models import Q
+
+    query = Q(is_active=True)
+    if current is not None:
+        query |= Q(pk=current.pk)
+    return StorageLocation.objects.filter(query)
 
 
 class ManufacturerForm(forms.ModelForm):
@@ -87,7 +112,7 @@ PRODUCT_FIELDS = [
     "packaging_type", "quantity_per_package",
     "cost_price", "wholesale_price", "retail_price", "suggested_retail_price",
     "selling_price", "discounted_price", "minimum_selling_price",
-    "reorder_level", "is_active",
+    "reorder_level", "location", "is_active",
 ]
 
 _TEXT_FIELDS = [
@@ -136,6 +161,7 @@ class ProductForm(forms.ModelForm):
             "brand": forms.Select(attrs={"class": SELECT_CLASS}),
             "manufacturer": forms.Select(attrs={"class": SELECT_CLASS}),
             "unit_of_measurement": forms.Select(attrs={"class": SELECT_CLASS}),
+            "location": forms.Select(attrs={"class": SELECT_CLASS, "data-location-select": "1"}),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
@@ -150,6 +176,8 @@ class ProductForm(forms.ModelForm):
         self.fields["category"].queryset = Category.objects.filter(is_active=True)
         self.fields["brand"].queryset = Brand.objects.filter(is_active=True)
         self.fields["manufacturer"].queryset = Manufacturer.objects.filter(is_active=True)
+        self.fields["location"].queryset = location_choices(self.instance.location if self.instance.pk else None)
+        self.fields["location"].empty_label = "— Not set —"
 
     def clean(self):
         cleaned_data = super().clean()
@@ -266,6 +294,18 @@ class StockAddForm(forms.Form):
         label="Invoice/DR Number",
         widget=forms.TextInput(attrs={"class": INPUT_CLASS}),
     )
+    location = forms.ModelChoiceField(
+        queryset=StorageLocation.objects.none(),
+        required=False,
+        label="Put away at (location)",
+        empty_label="— Not set —",
+        widget=forms.Select(attrs={"class": SELECT_CLASS, "data-location-select": "1"}),
+    )
+    set_product_location = forms.BooleanField(
+        required=False,
+        label="Also make this the product's usual location",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
     expiry_date = forms.DateField(
         required=False,
         label="Expiry Date",
@@ -276,16 +316,40 @@ class StockAddForm(forms.Form):
         label="Remarks",
         widget=forms.Textarea(attrs={"class": INPUT_CLASS, "rows": 2}),
     )
+    payment_terms = forms.ChoiceField(
+        label="Payment terms",
+        choices=PaymentTerms.CHOICES,
+        initial=PaymentTerms.PAID,
+        required=False,
+        widget=forms.Select(attrs={"class": SELECT_CLASS, "data-payment-terms": "1"}),
+        help_text="Paid now: the books take it from Cash on Hand. On account: it goes on the supplier's bill.",
+    )
+    due_date = forms.DateField(
+        required=False,
+        label="Bill due date",
+        widget=forms.DateInput(attrs={"class": INPUT_CLASS, "type": "date"}),
+        help_text="For stock on account. Defaults to 30 days after the date received.",
+    )
 
     def __init__(self, *args, product=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.product = product
+        current = product.location if product is not None else None
+        self.fields["location"].queryset = location_choices(current)
+        if product is not None and not self.is_bound:
+            # Defaults to where the item is usually kept; with no usual
+            # location yet, this delivery's location becomes it.
+            self.initial.setdefault("location", product.location_id)
+            self.initial.setdefault("set_product_location", product.location_id is None)
 
     def clean_date_received(self):
         value = self.cleaned_data["date_received"]
         if value > datetime.date.today():
             raise forms.ValidationError("Date received cannot be in the future.")
         return value
+
+    def clean_payment_terms(self):
+        return self.cleaned_data.get("payment_terms") or PaymentTerms.PAID
 
     def clean(self):
         from .stock_fifo import margin_error
@@ -295,6 +359,12 @@ class StockAddForm(forms.Form):
         expiry = cleaned_data.get("expiry_date")
         if received and expiry and expiry < received:
             self.add_error("expiry_date", "Expiry date cannot be before the date received.")
+        if cleaned_data.get("payment_terms") == PaymentTerms.ON_ACCOUNT:
+            if not cleaned_data.get("supplier"):
+                self.add_error("supplier", "Choose the supplier for stock received on account.")
+            due = cleaned_data.get("due_date")
+            if received and due and due < received:
+                self.add_error("due_date", "The bill due date cannot be before the date received.")
         if self.product is not None:
             error = margin_error(self.product.selling_price, cleaned_data.get("unit_cost"))
             if error:

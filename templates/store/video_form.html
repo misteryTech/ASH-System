@@ -1,0 +1,32 @@
+{% extends 'base/base.html' %}
+
+{% block title %}{% if video %}Edit Video{% else %}Add Video{% endif %}{% endblock %}
+{% block page_title %}Shop Page{% endblock %}
+{% block breadcrumb %}<a href="{% url 'store:shop_page' %}">Shop Page</a> / {% if video %}Edit Video{% else %}Add Video{% endif %}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-7">
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">{% if video %}Edit Video{% else %}Add Waiting-Area Video{% endif %}</h5>
+        <p class="small text-muted">Plays on the queue display board (<code>/queue/</code>) next to the order numbers, one after another in a loop.</p>
+        {% if video.video %}<video src="{{ video.video.url }}" class="w-100 rounded border mb-3" style="max-height: 260px" controls muted></video>
+        {% elif video.youtube_id %}<div class="ratio ratio-16x9 mb-3"><iframe src="https://www.youtube.com/embed/{{ video.youtube_id }}" title="{{ video.title }}" allowfullscreen></iframe></div>{% endif %}
+        <form method="post" enctype="multipart/form-data" class="row g-3" novalidate>
+          {% csrf_token %}
+          {% include "store/_field.html" with field=form.title %}
+          {% include "store/_field.html" with field=form.video col="col-md-6" %}
+          {% include "store/_field.html" with field=form.youtube_url col="col-md-6" %}
+          {% include "store/_field.html" with field=form.sort_order col="col-md-3" %}
+          {% include "store/_field.html" with field=form.is_active col="col-md-9" %}
+          <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save video</button>
+            <a href="{% url 'store:shop_page' %}" class="btn btn-outline-secondary">Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -3,7 +3,7 @@ from django.db import models
 
 
 class Notification(models.Model):
-    """One notification for one user (currently: Administrators).
+    """One notification for one user (Administrators and Owners).
 
     Created only through notifications.services; users can mark them read
     but never edit or delete them from the app."""
@@ -14,6 +14,10 @@ class Notification(models.Model):
         RECEIVED = "RECEIVED", "Stock Received"
         USER = "USER", "User Change"
         PRODUCT = "PRODUCT", "Product Change"
+        PRICE = "PRICE", "Price Change"
+        SALE = "SALE", "Sales"
+        CUSTOMER = "CUSTOMER", "Customers"
+        ACCOUNTING = "ACCOUNTING", "Accounting"
 
     class Level(models.TextChoices):
         INFO = "info", "Info"

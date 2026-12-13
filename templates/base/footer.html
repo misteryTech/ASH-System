@@ -1,8 +1,9 @@
 <!-- ======= Footer ======= -->
 <footer id="footer" class="footer">
   <div class="copyright">
-    &copy; 2026 <strong><span>ASH System</span></strong>. All Rights Reserved.
+    &copy; 2026 <strong><span>{{ store.name }}</span></strong>. All Rights Reserved.
     <br>
-    Owned and Managed by <strong>ASH System</strong>
+    Owned and Managed by <strong>{{ store.name }}</strong>
+    {% if system_version %}<br><a href="{% url 'store:version' %}" class="small text-muted" title="Release notes">Version {{ system_version }}</a>{% endif %}
   </div>
 </footer><!-- End Footer -->

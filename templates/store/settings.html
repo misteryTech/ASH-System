@@ -1,0 +1,101 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block title %}Store Settings{% endblock %}
+{% block page_title %}Store Settings{% endblock %}
+{% block breadcrumb %}Store Settings{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-7">
+    <div class="card">
+      <div class="card-body pt-4">
+        <h5 class="card-title">Store Settings</h5>
+        <p class="text-muted small">The merchant name and icon are shown in the header, on the login page, on receipts and in the browser tab.</p>
+
+        <form method="post" enctype="multipart/form-data" class="row g-3">
+          {% csrf_token %}
+
+          <div class="col-12">
+            <label for="{{ form.merchant_name.id_for_label }}" class="form-label">{{ form.merchant_name.label }}</label>
+            {{ form.merchant_name }}
+            {% for error in form.merchant_name.errors %}
+            <div class="text-danger small mt-1">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-12">
+            <label class="form-label d-block">Current Icon</label>
+            <img src="{% if settings_obj.icon %}{{ settings_obj.icon.url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}"
+                 alt="Current store icon" class="border rounded p-1" style="height:64px;width:64px;object-fit:contain;">
+            {% if not settings_obj.icon %}<span class="text-muted small ms-2">Default icon</span>{% endif %}
+          </div>
+
+          <div class="col-12">
+            <label for="{{ form.icon.id_for_label }}" class="form-label">Upload New Icon</label>
+            {{ form.icon }}
+            <div class="form-text">JPG, PNG or WEBP, up to 5 MB. A square image looks best.</div>
+            {% for error in form.icon.errors %}
+            <div class="text-danger small mt-1">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          {% if settings_obj.icon %}
+          <div class="col-12">
+            <div class="form-check">
+              {{ form.remove_icon }}
+              <label for="{{ form.remove_icon.id_for_label }}" class="form-check-label">{{ form.remove_icon.label }}</label>
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="col-12">
+            <hr class="my-1">
+            <h6 class="fw-semibold mt-2 mb-0">Point of Sale</h6>
+          </div>
+
+          <div class="col-md-6">
+            <label for="{{ form.max_manual_discount_percent.id_for_label }}" class="form-label">{{ form.max_manual_discount_percent.label }}</label>
+            <div class="input-group">
+              {{ form.max_manual_discount_percent }}
+              <span class="input-group-text">%</span>
+            </div>
+            <div class="form-text">Highest discount a cashier can give with the POS Discount button. VIP discounts and Administrators are not limited.</div>
+            {% for error in form.max_manual_discount_percent.errors %}
+            <div class="text-danger small mt-1">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-12">
+            <hr class="my-1">
+            <h6 class="fw-semibold mt-2 mb-1"><i class="bi bi-keyboard me-1"></i>POS Keyboard Shortcuts</h6>
+            <p class="text-muted small mb-2">Keys the cashier can press on the Point of Sale screen instead of clicking. Only Administrators can change them. Choose “Off” to switch a shortcut off.</p>
+            {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+            <div class="table-responsive">
+              <table data-no-details class="table table-sm align-middle mb-0" style="max-width: 640px;">
+                <thead><tr><th>Action</th><th style="width: 11rem;">Key</th></tr></thead>
+                <tbody>
+                  {% for field in form.shortcut_fields %}
+                  <tr>
+                    <td><label for="{{ field.id_for_label }}" class="mb-0">{{ field.label }}</label><div class="form-text mt-0">{{ field.help_text }}</div></td>
+                    <td>{{ field }}{% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Settings</button>
+          </div>
+        </form>
+
+        {% if settings_obj.updated_by %}
+        <p class="text-muted small mt-3 mb-0">Last changed by {{ settings_obj.updated_by }} on {{ settings_obj.updated_at|date:"M d, Y g:i A" }}.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

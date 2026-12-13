@@ -1,0 +1,15 @@
+{% extends 'base/base_front.html' %}
+{% load static %}
+
+{% block title %}Not available{% endblock %}
+
+{% block content %}
+<div class="container">
+  <section class="min-vh-100 d-flex flex-column align-items-center justify-content-center text-center py-4">
+    <img src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="" style="max-height: 64px" class="mb-3">
+    <h1 class="h3 fw-bold" style="color: #012970">Page not available on this device</h1>
+    <p class="text-muted" style="max-width: 420px">This page can only be opened on the store's own computers. You can still browse our items and send an order.</p>
+    <a href="/" class="btn btn-primary rounded-pill px-4"><i class="bi bi-shop me-1"></i>Go to the Shop</a>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{# Record a store-credit payment for `target` (a Customer). #}
+<div class="modal fade" id="creditPaymentModal{% if modal_suffix %}{{ modal_suffix }}{% endif %}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{% url 'sales:credit_payment' target.pk %}" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-cash-coin me-2 text-success"></i>Payment from {{ target.name }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-3">Owes now: <strong class="text-danger">₱{{ target.credit_balance|floatformat:"2g" }}</strong></p>
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="form-label" for="cp-amount-{{ target.pk }}">Amount paid (₱) <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <input type="number" name="amount" id="cp-amount-{{ target.pk }}" class="form-control" min="0.01" step="0.01"
+                     max="{{ target.credit_balance|stringformat:'s' }}" inputmode="decimal" required>
+              <button type="button" class="btn btn-outline-secondary" onclick="this.previousElementSibling.value='{{ target.credit_balance|stringformat:'s' }}'">Full</button>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="cp-method-{{ target.pk }}">Paid by</label>
+            <select name="method" id="cp-method-{{ target.pk }}" class="form-select">
+              <option value="CASH">Cash</option>
+              <option value="E_WALLET">E-wallet (GCash / Maya)</option>
+              <option value="CARD">Card</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="cp-ref-{{ target.pk }}">Reference no. <span class="text-muted small">(GCash / card)</span></label>
+            <input type="text" name="reference" id="cp-ref-{{ target.pk }}" class="form-control" maxlength="64" autocomplete="off">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="cp-notes-{{ target.pk }}">Notes</label>
+            <input type="text" name="notes" id="cp-notes-{{ target.pk }}" class="form-control" maxlength="200">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle me-1"></i>Record Payment</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,65 @@
+{% extends 'base/base.html' %}
+{% load static asset_tags %}
+{% block title %}{% if opening %}Opening Balances{% elif entry %}Edit {{ entry.entry_number }}{% else %}Manual Journal Entry{% endif %}{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}{% if opening %}Opening Balances{% else %}Manual Journal Entry{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <h5 class="card-title">{% if opening %}Opening Balances{% elif entry %}Edit draft {{ entry.entry_number }}{% else %}Manual Journal Entry{% endif %}</h5>
+    {% if opening %}
+    <div class="alert alert-info small py-2">Enter what the store had and owed on the day it started using these books (cash, bank, inventory, receivables, payables), and put the difference in Owner's Capital. This entry can be posted only once.</div>
+    {% else %}
+    <p class="text-muted small">For adjustments only. Sales, stock, expenses, bills and closings are posted automatically from their own pages.</p>
+    {% endif %}
+    <form method="post" id="journalForm" data-no-details>
+      {% csrf_token %}
+      <div class="row g-3 mb-3">
+        <div class="col-md-3"><label class="form-label" for="entryDate">Date <span class="text-danger">*</span></label>
+          <input type="date" class="form-control" id="entryDate" name="date" value="{{ date|date:'Y-m-d' }}" required></div>
+        <div class="col-md-9"><label class="form-label" for="entryDescription">Description <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="entryDescription" name="description" value="{{ description }}" maxlength="255" required></div>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle" data-no-details>
+          <thead><tr><th style="min-width: 260px">Account</th><th>Memo</th><th class="text-end" style="width: 160px">Debit</th><th class="text-end" style="width: 160px">Credit</th><th style="width: 40px"></th></tr></thead>
+          <tbody data-lines>
+            {% for row in rows %}
+            <tr data-line>
+              <td><select name="account" class="form-select form-select-sm">
+                <option value="">— Account —</option>
+                {% for a in accounts %}<option value="{{ a.pk }}" {% if a.pk == row.account_id %}selected{% endif %}>{{ a }}</option>{% endfor %}
+              </select></td>
+              <td><input type="text" name="memo" class="form-control form-control-sm" value="{{ row.memo }}" maxlength="200"></td>
+              <td><input type="number" name="debit" class="form-control form-control-sm text-end" value="{{ row.debit }}" min="0" step="0.01" data-debit></td>
+              <td><input type="number" name="credit" class="form-control form-control-sm text-end" value="{{ row.credit }}" min="0" step="0.01" data-credit></td>
+              <td><button type="button" class="btn btn-sm btn-outline-danger" data-remove-line title="Remove line"><i class="bi bi-x"></i></button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td><button type="button" class="btn btn-sm btn-outline-primary" data-add-line><i class="bi bi-plus"></i> Add line</button></td>
+              <td class="text-end fw-semibold">Totals</td>
+              <td class="text-end fw-bold" data-total-debit>₱0.00</td>
+              <td class="text-end fw-bold" data-total-credit>₱0.00</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="alert py-2 small" data-balance-status role="status" aria-live="polite"></div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" name="action" value="post" class="btn btn-success" data-post-button><i class="bi bi-check2-circle"></i> Post Entry</button>
+        <button type="submit" name="action" value="draft" class="btn btn-outline-primary"><i class="bi bi-save"></i> Save Draft</button>
+        <a href="{% url 'accounting:journal_list' %}" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% versioned_static 'assets/js/journal_entry.js' %}"></script>
+{% endblock %}

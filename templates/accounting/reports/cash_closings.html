@@ -1,0 +1,31 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+<div class="row g-2 mb-3">
+  <div class="col-sm-4"><div class="border rounded p-2 text-center"><div class="small text-muted">Closings</div><div class="fs-5 fw-bold">{{ report.count }}</div></div></div>
+  <div class="col-sm-4"><div class="border rounded p-2 text-center"><div class="small text-muted">Total over</div><div class="fs-5 fw-bold text-success">{{ report.total_over|peso }}</div></div></div>
+  <div class="col-sm-4"><div class="border rounded p-2 text-center"><div class="small text-muted">Total short</div><div class="fs-5 fw-bold text-danger">{{ report.total_short|peso }}</div></div></div>
+</div>
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Date</th><th>Cashier</th><th class="text-end">Expected cash</th><th class="text-end">Counted cash</th><th class="text-end">Over / (short)</th><th>Status</th><th class="text-end">E-wallet</th><th class="text-end">Card</th><th>Closed by</th></tr></thead>
+    <tbody>
+      {% for c in report.closings %}
+      <tr>
+        <td class="text-nowrap">{% if printing %}{{ c.date|date:"M d, Y" }}{% else %}<a href="{% url 'accounting:cash_closing_detail' c.pk %}">{{ c.date|date:"M d, Y" }}</a>{% endif %}</td>
+        <td>{{ c.cashier_name }}</td>
+        <td class="text-end">{{ c.expected_cash|peso }}</td>
+        <td class="text-end">{{ c.counted_cash|peso }}</td>
+        <td class="text-end {% if c.difference > 0 %}text-success{% elif c.difference < 0 %}text-danger{% endif %}">{{ c.difference|peso:True }}</td>
+        <td><span class="badge {% if c.difference > 0 %}bg-success{% elif c.difference < 0 %}bg-danger{% else %}bg-secondary{% endif %}">{{ c.status_label }}</span></td>
+        <td class="text-end">{{ c.ewallet_total|peso:True }}</td>
+        <td class="text-end">{{ c.card_total|peso:True }}</td>
+        <td class="small">{{ c.closed_by_name }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="9" class="text-center text-muted py-4">No cash closings in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

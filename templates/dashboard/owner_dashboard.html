@@ -1,6 +1,7 @@
 {% extends 'base/base.html' %}
+{% load accounting_tags %}
 
-{% block title %}Owner Dashboard{% endblock %}
+{% block title %}Business Overview{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
@@ -61,14 +62,33 @@
 </div>
 
 <div class="row">
-  <div class="col-md-4">
+  <div class="col-12">
     <div class="card">
       <div class="card-body">
-        <h5 class="card-title">Sales Overview</h5>
-        <p class="text-muted mb-0">Sales reporting will be available once the POS module (Phase 3) is implemented.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center">
+          <h5 class="card-title">Sales Overview <span>| {% if mtd %}{{ mtd.start|date:"F" }} to date{% else %}this month{% endif %}</span></h5>
+          {% if can.fin_reports_view %}<a href="{% url 'accounting:report_income_statement' %}" class="small">Income Statement <i class="bi bi-arrow-right"></i></a>{% endif %}
+        </div>
+        {% if mtd %}
+        <div class="row g-3 mb-2">
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="text-muted small">Net sales</div><div class="fs-5 fw-bold">{{ mtd.net_sales|peso }}</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="text-muted small">Gross profit</div><div class="fs-5 fw-bold text-success">{{ mtd.gross_profit|peso }}</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="text-muted small">Expenses</div><div class="fs-5 fw-bold text-danger">{{ mtd.expenses|peso }}</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="text-muted small">Net income</div><div class="fs-5 fw-bold {% if mtd.net_income < 0 %}text-danger{% else %}text-primary{% endif %}">{{ mtd.net_income|peso }}</div></div></div>
+        </div>
+        {% else %}
+        <p class="text-muted">The chart of accounts is not set up yet, so month-to-date figures are not available.</p>
+        {% endif %}
+        <h6 class="small text-muted mt-3 mb-1">Sales, last 30 days</h6>
+        <div id="salesTrendChart" style="min-height: 260px"></div>
+        {{ trend_labels|json_script:"trend-labels" }}
+        {{ trend_values|json_script:"trend-values" }}
       </div>
     </div>
   </div>
+</div>
+
+<div class="row">
   <div class="col-md-4">
     <div class="card">
       <div class="card-body">
@@ -113,7 +133,7 @@
             <tbody>
               {% for log in recent_inventory_activity %}
               <tr>
-                <td>{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
+                <td>{{ log.user|default:"—" }}</td>
                 <td><span class="badge bg-primary">{{ log.get_action_display }}</span></td>
                 <td>{{ log.product_name_snapshot|default:"—" }}</td>
                 <td><code>{{ log.sku_snapshot|default:"—" }}</code></td>
@@ -134,4 +154,28 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // 30-day sales trend (ApexCharts is loaded by base.html).
+  (function () {
+    const el = document.getElementById("salesTrendChart");
+    if (!el || !window.ApexCharts) return;
+    const labels = JSON.parse(document.getElementById("trend-labels").textContent);
+    const values = JSON.parse(document.getElementById("trend-values").textContent);
+    const peso = (v) => "₱" + Number(v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    new ApexCharts(el, {
+      chart: { type: "area", height: 260, toolbar: { show: false }, fontFamily: "inherit" },
+      series: [{ name: "Sales", data: values }],
+      xaxis: { categories: labels, labels: { rotate: -45, hideOverlappingLabels: true } },
+      yaxis: { labels: { formatter: (v) => "₱" + Math.round(v).toLocaleString("en-PH") } },
+      tooltip: { y: { formatter: peso } },
+      dataLabels: { enabled: false },
+      stroke: { curve: "smooth", width: 2 },
+      colors: ["#4154f1"],
+      fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05 } },
+    }).render();
+  })();
+</script>
 {% endblock %}

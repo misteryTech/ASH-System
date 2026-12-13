@@ -1,0 +1,58 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Roles &amp; Permissions{% endblock %}
+{% block page_title %}Roles &amp; Permissions{% endblock %}
+{% block breadcrumb %}Roles &amp; Permissions{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <h5 class="card-title mb-1">What each role can open</h5>
+    <p class="text-muted small mb-3">
+      Tick a box to give a role access; untick it to take access away. Changes apply right away for everyone with that role.
+      <strong>Administrator</strong> always has full access and is the only role that can manage users, password requests,
+      notifications, Store Settings and this page.
+    </p>
+
+    <form method="post">
+      {% csrf_token %}
+      <div class="table-responsive">
+        <table data-no-details class="table table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th style="min-width:260px">Permission</th>
+              <th class="text-center">Administrator</th>
+              {% for role, label in roles %}
+              <th class="text-center">{{ label }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ row.label }}</div>
+                <div class="text-muted small">{{ row.description }}</div>
+              </td>
+              <td class="text-center">
+                <input class="form-check-input" type="checkbox" checked disabled aria-label="Administrator: {{ row.label }} (always on)">
+              </td>
+              {% for cell in row.cells %}
+              <td class="text-center">
+                <input class="form-check-input" type="checkbox" name="{{ cell.name }}" value="on"
+                       {% if cell.checked %}checked{% endif %} aria-label="{{ cell.role }}: {{ row.label }}">
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="text-muted small">Giving <em>Manage inventory</em> also gives <em>View products</em>; giving <em>Set VIP discounts</em> also gives <em>Register customers</em>.</span>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Permissions</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

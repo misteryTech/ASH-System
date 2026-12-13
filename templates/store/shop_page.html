@@ -1,0 +1,161 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Shop Page{% endblock %}
+{% block page_title %}Shop Page{% endblock %}
+{% block breadcrumb %}Shop Page{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div class="small text-muted">What customers see on the public Shop page (your front page).</div>
+  <a href="{% url 'shop:home' %}" target="_blank" rel="noopener" class="btn btn-outline-primary"><i class="bi bi-box-arrow-up-right me-1"></i>Open the Shop</a>
+</div>
+
+<div class="row">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title">Banners</h5>
+          <a href="{% url 'store:banner_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add banner</a>
+        </div>
+        <p class="small text-muted">Shown as a slideshow at the top of the Shop page, in this order. With no banners, a welcome message shows instead.</p>
+        <div class="table-responsive">
+          <table class="table align-middle" data-no-details>
+            <thead><tr><th style="width: 160px">Picture</th><th>Text</th><th>Button</th><th class="text-center">Order</th><th>Shown</th><th></th></tr></thead>
+            <tbody>
+              {% for b in banners %}
+              <tr>
+                <td><img src="{{ b.image.url }}" alt="" class="rounded border" style="width: 150px; height: 50px; object-fit: cover"></td>
+                <td><div class="fw-semibold">{{ b.title|default:"—" }}</div><div class="small text-muted">{{ b.subtitle }}</div></td>
+                <td class="small">{% if b.button_text %}{{ b.button_text }}<div class="text-muted">{% if b.brand %}→ {{ b.brand.name }}{% else %}{{ b.link|truncatechars:30 }}{% endif %}</div>{% else %}—{% endif %}</td>
+                <td class="text-center">{{ b.sort_order }}</td>
+                <td>{% if b.is_active %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">Hidden</span>{% endif %}</td>
+                <td class="text-end text-nowrap">
+                  <a href="{% url 'store:banner_edit' b.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil"></i></a>
+                  <form method="post" action="{% url 'store:banner_delete' b.pk %}" class="d-inline">{% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove" data-confirm="Remove this banner?"><i class="bi bi-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="text-center text-muted py-4">No banners yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title">Waiting-area videos</h5>
+          <div class="d-flex gap-2">
+            <a href="{% url 'shop:queue_display' %}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="bi bi-display"></i> Queue display</a>
+            <a href="{% url 'store:video_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add video</a>
+          </div>
+        </div>
+        <p class="small text-muted">Played in a loop on the queue display board, beside the order numbers. With no videos, the board shows only the numbers.</p>
+        <div class="table-responsive">
+          <table class="table align-middle" data-no-details>
+            <thead><tr><th>Video</th><th>Source</th><th class="text-center">Order</th><th>Plays</th><th></th></tr></thead>
+            <tbody>
+              {% for v in videos %}
+              <tr>
+                <td class="fw-semibold">{{ v.title }}</td>
+                <td class="small">{% if v.video %}<i class="bi bi-file-earmark-play text-primary"></i> File · {{ v.video.size|filesizeformat }}{% else %}<i class="bi bi-youtube text-danger"></i> YouTube <span class="text-muted">(needs internet)</span>{% endif %}</td>
+                <td class="text-center">{{ v.sort_order }}</td>
+                <td>{% if v.is_active %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">Hidden</span>{% endif %}</td>
+                <td class="text-end text-nowrap">
+                  <a href="{% url 'store:video_edit' v.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil"></i></a>
+                  <form method="post" action="{% url 'store:video_delete' v.pk %}" class="d-inline">{% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove" data-confirm="Remove the video '{{ v.title }}'?"><i class="bi bi-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="5" class="text-center text-muted py-3">No videos yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <form method="post" class="d-flex align-items-center gap-3 border-top pt-3">
+          {% csrf_token %}<input type="hidden" name="action" value="video_sound">
+          <div class="form-check form-switch mb-0">{{ sound_form.queue_video_sound }} <label class="form-check-label" for="{{ sound_form.queue_video_sound.id_for_label }}">{{ sound_form.queue_video_sound.label }}</label></div>
+          <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+          <span class="small text-muted">{{ sound_form.queue_video_sound.help_text }}</span>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">Shop by brand</h5>
+        <p class="small text-muted">Brands shown as buttons on the Shop page; customers tap one to see its items.</p>
+        <div class="row g-2 mb-3">
+          {% for s in brands %}
+          <div class="col-6 col-md-4 col-lg-3">
+            <div class="border rounded p-2 text-center h-100 position-relative">
+              {% if s.logo %}<img src="{{ s.logo.url }}" alt="" style="height: 40px; max-width: 100%; object-fit: contain">{% else %}<div class="fw-bold py-2">{{ s.brand.name }}</div>{% endif %}
+              <div class="small text-muted">{{ s.brand.name }} · #{{ s.sort_order }}</div>
+              <form method="post" action="{% url 'store:shop_brand_remove' s.pk %}" class="position-absolute top-0 end-0">{% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-link text-danger" title="Remove" data-confirm="Stop showing {{ s.brand.name }} on the Shop page?"><i class="bi bi-x-circle"></i></button>
+              </form>
+            </div>
+          </div>
+          {% empty %}
+          <div class="col-12 text-muted small">No brands chosen yet — the "Shop by brand" row is hidden.</div>
+          {% endfor %}
+        </div>
+        <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end border-top pt-3">
+          {% csrf_token %}<input type="hidden" name="action" value="add_brand">
+          {% include "store/_field.html" with field=brand_form.brand col="col-md-5" %}
+          {% include "store/_field.html" with field=brand_form.logo col="col-md-4" %}
+          {% include "store/_field.html" with field=brand_form.sort_order col="col-md-1" %}
+          <div class="col-md-2"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-plus-lg"></i> Add</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title">Payments accepted</h5>
+          <a href="{% url 'store:payment_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add</a>
+        </div>
+        <p class="small text-muted">Shown in the customer's order panel, below the Send order button.</p>
+        <ul class="list-group list-group-flush">
+          {% for pay in payments %}
+          <li class="list-group-item d-flex align-items-center gap-2 px-0">
+            {% if pay.logo %}<img src="{{ pay.logo.url }}" alt="" style="height: 28px; width: 40px; object-fit: contain">{% else %}<i class="bi {{ pay.icon }} fs-4 text-primary" style="width: 40px; text-align: center"></i>{% endif %}
+            <div class="flex-grow-1">
+              <div class="fw-semibold">{{ pay.name }} {% if not pay.is_active %}<span class="badge bg-secondary">Hidden</span>{% endif %}</div>
+              {% if pay.details %}<div class="small text-muted">{{ pay.details }}</div>{% endif %}
+            </div>
+            <a href="{% url 'store:payment_edit' pay.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil"></i></a>
+            <form method="post" action="{% url 'store:payment_delete' pay.pk %}">{% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove" data-confirm="Remove {{ pay.name }}?"><i class="bi bi-trash"></i></button>
+            </form>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-muted small px-0">None — the payments list is hidden on the Shop page.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">Items list</h5>
+        <form method="post" class="row g-2">
+          {% csrf_token %}<input type="hidden" name="action" value="size">
+          {% include "store/_field.html" with field=size_form.shop_page_size %}
+          <div class="col-12"><button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends 'base/base.html' %}
+{% load accounting_tags %}
+{% block title %}Expenses{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Expenses{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+      <div><h5 class="card-title p-0 m-0">Expenses</h5><div class="small text-muted">Total shown (not voided): <strong>{{ total|peso }}</strong></div></div>
+      {% if can_record %}<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#expenseModal"><i class="bi bi-plus-lg"></i> Record Expense</button>{% endif %}
+    </div>
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-4"><input type="search" name="q" class="form-control" placeholder="Payee, OR no., remarks" value="{{ query }}"></div>
+      <div class="col-6 col-md-2"><input type="date" name="date_from" class="form-control" value="{{ date_from|date:'Y-m-d' }}" title="From"></div>
+      <div class="col-6 col-md-2"><input type="date" name="date_to" class="form-control" value="{{ date_to|date:'Y-m-d' }}" title="To"></div>
+      <div class="col-md-3"><select name="account" class="form-select"><option value="">All expense accounts</option>{% for a in expense_accounts %}<option value="{{ a.pk }}" {% if a.pk|stringformat:'s' == account_id %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+      <div class="col-md-1"><button class="btn btn-outline-primary w-100" type="submit"><i class="bi bi-search"></i></button></div>
+    </form>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead><tr><th>Date</th><th>Payee</th><th>Account</th><th>Paid from</th><th>OR / Invoice</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for e in page_obj %}
+          <tr class="{% if e.status == 'VOIDED' %}text-muted{% endif %}">
+            <td class="text-nowrap"><a href="{% url 'accounting:expense_detail' e.pk %}">{{ e.date|date:"M d, Y" }}</a></td>
+            <td>{{ e.payee }}</td>
+            <td class="small">{{ e.account }}</td>
+            <td class="small">{{ e.get_paid_from_display }}{% if e.drawer_cashier %}<div class="text-muted">Drawer: {{ e.drawer_cashier.get_full_name|default:e.drawer_cashier.username }}</div>{% endif %}</td>
+            <td>{{ e.reference|default:"—" }}</td>
+            <td class="text-end {% if e.status == 'VOIDED' %}text-decoration-line-through{% endif %}">{{ e.amount|peso }}</td>
+            <td>{% if e.status == 'VOIDED' %}<span class="badge bg-secondary">Voided</span>{% else %}<span class="badge bg-success">Posted</span>{% endif %}</td>
+            <template class="row-details"><dt>Remarks</dt><dd>{{ e.remarks|default:"—" }}</dd><dt>Recorded by</dt><dd>{{ e.created_by_name|default:"—" }}</dd>{% if e.receipt_photo %}<dt>Receipt</dt><dd><a href="{{ e.receipt_photo.url }}" target="_blank" rel="noopener">View photo</a></dd>{% endif %}</template>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No expenses in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <nav><ul class="pagination pagination-sm">
+      {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.previous_page_number }}">‹</a></li>{% endif %}
+      <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+      {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.next_page_number }}">›</a></li>{% endif %}
+    </ul></nav>
+    {% endif %}
+  </div>
+</div>
+
+{% if can_record %}
+<div class="modal fade" id="expenseModal" tabindex="-1" aria-hidden="true" {% if open_form %}data-open-on-load{% endif %}>
+  <div class="modal-dialog modal-lg"><div class="modal-content">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="modal-header"><h5 class="modal-title">Record Expense</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <div class="row g-3">
+          {% include "sales/includes/field.html" with field=form.date col="col-md-4" %}
+          {% include "sales/includes/field.html" with field=form.account col="col-md-8" %}
+          {% include "sales/includes/field.html" with field=form.amount col="col-md-4" prefix="₱" %}
+          {% include "sales/includes/field.html" with field=form.paid_from col="col-md-4" %}
+          {% include "sales/includes/field.html" with field=form.drawer_cashier col="col-md-4" help=form.drawer_cashier.help_text %}
+          {% include "sales/includes/field.html" with field=form.payee col="col-md-6" %}
+          {% include "sales/includes/field.html" with field=form.reference col="col-md-6" %}
+          {% include "sales/includes/field.html" with field=form.receipt_photo col="col-md-6" %}
+          {% include "sales/includes/field.html" with field=form.remarks col="col-md-6" %}
+        </div>
+        <p class="small text-muted mt-3 mb-0">Posts Dr the expense account, Cr where the money came from. A posted expense cannot be edited; void it instead.</p>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="bi bi-check2-circle"></i> Record</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const modal = document.querySelector("[data-open-on-load]");
+    if (modal && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modal).show();
+  })();
+</script>
+{% endblock %}

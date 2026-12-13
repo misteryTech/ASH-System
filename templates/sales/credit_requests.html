@@ -1,0 +1,131 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Credit Requests{% endblock %}
+{% block page_title %}Credit Requests{% endblock %}
+{% block breadcrumb %}Credit Requests{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div>
+        <span class="fs-5 fw-semibold">{% if can_decide %}Credit limit requests{% else %}My credit limit requests{% endif %}</span>
+        {% if pending_count %}<span class="badge bg-warning text-dark ms-2">{{ pending_count }} waiting for approval</span>{% endif %}
+        <div class="small text-muted">
+          {% if can_decide %}Cashiers ask for a customer's credit limit here; approve it (with the amount asked or another amount) or reject it with a reason.
+          {% else %}Ask for a credit limit from the customer's page. The Owner or Accounting approves it.{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-6"><input type="search" name="q" class="form-control" placeholder="Customer name or phone" value="{{ query }}"></div>
+      <div class="col-md-3">
+        <select name="status" class="form-select" aria-label="Status" onchange="this.form.submit()">
+          <option value="all" {% if not status %}selected{% endif %}>All requests</option>
+          {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3"><button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-search"></i> Filter</button></div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Requested</th><th>Customer</th>
+            <th class="text-end">Current limit</th><th class="text-end">Asked for</th><th class="text-end">Owes now</th>
+            <th>Reason</th><th>Status</th><th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in page_obj %}
+          <tr>
+            <td class="small text-nowrap">{{ r.created_at|date:"M d, Y g:i A" }}<div class="text-muted">by {{ r.requested_by_name|default:"—" }}</div></td>
+            <td class="fw-semibold">
+              <a href="{% url 'sales:customer_log' r.customer.pk %}">{{ r.customer.name }}</a>
+              <div class="small text-muted fw-normal">{% if r.customer.has_id_on_file %}{{ r.customer.get_id_type_display }} {{ r.customer.id_number }}{% else %}<span class="text-danger">No ID on file</span>{% endif %}</div>
+            </td>
+            <td class="text-end text-nowrap">₱{{ r.current_limit|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap fw-semibold">₱{{ r.requested_limit|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap {% if r.customer.credit_balance > 0 %}text-danger{% endif %}">₱{{ r.customer.credit_balance|floatformat:"2g" }}</td>
+            <td class="small" style="max-width: 260px">{{ r.reason|linebreaksbr }}</td>
+            <td class="small">
+              {% if r.status == "PENDING" %}<span class="badge bg-warning text-dark">Pending</span>
+              {% elif r.status == "APPROVED" %}<span class="badge bg-success">Approved ₱{{ r.approved_limit|floatformat:"2g" }}</span>
+              {% elif r.status == "REJECTED" %}<span class="badge bg-danger">Rejected</span>
+              {% else %}<span class="badge bg-secondary">Cancelled</span>{% endif %}
+              {% if r.decided_at %}<div class="text-muted">{{ r.decided_by_name|default:"—" }}, {{ r.decided_at|date:"M d, Y" }}</div>{% endif %}
+              {% if r.decision_note %}<div class="fst-italic">{{ r.decision_note }}</div>{% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              {% if r.status == "PENDING" %}
+                {% if can_decide %}
+                <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#approveModal{{ r.pk }}"><i class="bi bi-check-lg"></i> Approve</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ r.pk }}"><i class="bi bi-x-lg"></i> Reject</button>
+                {% endif %}
+                {% if r.requested_by_id == request.user.pk %}
+                <form method="post" action="{% url 'sales:credit_request_cancel' r.pk %}" class="d-inline">
+                  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="btn btn-sm btn-outline-secondary" data-confirm="Cancel this credit limit request?">Cancel</button>
+                </form>
+                {% endif %}
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-4">No {% if status == "PENDING" %}pending {% endif %}requests.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&status={{ status|default:'all' }}&page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&status={{ status|default:'all' }}&page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+
+{% if can_decide %}
+{% for r in page_obj %}{% if r.status == "PENDING" %}
+<div class="modal fade" id="approveModal{{ r.pk }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="post" action="{% url 'sales:credit_request_decide' r.pk %}" class="modal-content">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="modal-header"><h5 class="modal-title">Approve credit limit · {{ r.customer.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">Asked by {{ r.requested_by_name|default:"—" }}: ₱{{ r.requested_limit|floatformat:"2g" }} (now ₱{{ r.current_limit|floatformat:"2g" }}, owes ₱{{ r.customer.credit_balance|floatformat:"2g" }}).</p>
+        <label class="form-label" for="approveAmount{{ r.pk }}">Credit limit to give (₱)</label>
+        <input type="number" step="0.01" min="0" class="form-control" id="approveAmount{{ r.pk }}" name="amount" value="{{ r.requested_limit|stringformat:'s' }}" required>
+        <div class="form-text">Change it to approve a different amount.</div>
+        <label class="form-label mt-3" for="approveNote{{ r.pk }}">Note (optional)</label>
+        <input type="text" class="form-control" id="approveNote{{ r.pk }}" name="note" maxlength="255">
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-success"><i class="bi bi-check-lg"></i> Approve</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal fade" id="rejectModal{{ r.pk }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="post" action="{% url 'sales:credit_request_decide' r.pk %}" class="modal-content">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="modal-header"><h5 class="modal-title">Reject request · {{ r.customer.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="rejectNote{{ r.pk }}">Reason</label>
+        <input type="text" class="form-control" id="rejectNote{{ r.pk }}" name="note" maxlength="255" required>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-danger"><i class="bi bi-x-lg"></i> Reject</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}{% endfor %}
+{% endif %}
+{% endblock %}

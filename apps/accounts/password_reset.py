@@ -68,6 +68,7 @@ def submit_request(identifier, message="", ip_address=None):
                 + (f' Message: "{reset_request.message}"' if reset_request.message else "")
             ),
             url=reverse("accounts:password_request_list"),
+            owners=False,  # an Administrator task
             exclude=user,
         )
     return reset_request
@@ -110,6 +111,7 @@ def approve_request(reset_request, admin, note=""):
             title=f"Password reset approved: {user.username}",
             message=f"{admin.get_full_name() or admin.username} set a temporary password for {user.username}.",
             url=reverse("accounts:password_request_list") + "?status=APPROVED",
+            owners=False,
             exclude=admin,
         )
     return temporary_password

@@ -23,6 +23,27 @@ class SingleSessionTests(TestCase):
 
 
 
+class LoginRedirectTests(TestCase):
+    def setUp(self):
+        self.user = make_user(User.Roles.CASHIER)
+
+    def login(self, next_url):
+        return self.client.post(
+            f"{reverse('accounts:login')}?next={next_url}",
+            {"username": self.user.username, "password": "Test-pass-123!"},
+        )
+
+    def test_next_to_outside_site_is_ignored(self):
+        for next_url in ("https://evil.example.com/", "//evil.example.com/"):
+            self.client.logout()
+            resp = self.login(next_url)
+            self.assertRedirects(resp, reverse("dashboard:index"), fetch_redirect_response=False)
+
+    def test_next_within_site_is_followed(self):
+        resp = self.login(reverse("accounts:profile"))
+        self.assertRedirects(resp, reverse("accounts:profile"), fetch_redirect_response=False)
+
+
 class PasswordResetRequestTests(TestCase):
     def setUp(self):
         cache.clear()  # rate-limit counters live in the cache
@@ -134,3 +155,109 @@ class PasswordResetRequestTests(TestCase):
             with self.subTest(role=role):
                 self.client.force_login(make_user(role))
                 self.assertEqual(self.client.get(reverse("accounts:password_request_list")).status_code, 403)
+
+
+class CeoRoleTests(TestCase):
+    """CEO: its own role, with the same read-only business access as Owner."""
+
+    def setUp(self):
+        from apps.inventory.tests.helpers import make_product
+
+        self.ceo = make_user(User.Roles.CEO)
+        self.product = make_product()
+        self.client.force_login(self.ceo)
+
+    def test_ceo_is_a_separate_role(self):
+        self.assertTrue(self.ceo.is_ceo)
+        self.assertFalse(self.ceo.is_owner)
+        self.assertFalse(self.ceo.is_administrator)
+        self.assertTrue(self.ceo.is_business_viewer)
+        self.assertEqual(self.ceo.get_role_display(), "CEO")
+
+    def test_ceo_can_view_business_reports(self):
+        for url in (
+            reverse("dashboard:index"),
+            reverse("inventory:product_list"),
+            reverse("inventory:product_detail", args=[self.product.pk]),
+            reverse("inventory:stock_incoming_list"),
+            reverse("inventory:cost_monitor"),
+            reverse("inventory:activity_log_list"),
+        ):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_dashboard_shows_business_overview(self):
+        resp = self.client.get(reverse("dashboard:index"))
+        self.assertTemplateUsed(resp, "dashboard/owner_dashboard.html")
+        self.assertIn("inventory_value", resp.context)
+        self.assertContains(resp, "Business Overview")
+
+    def test_ceo_cannot_manage_anything(self):
+        for url in (
+            reverse("inventory:product_create"),
+            reverse("inventory:product_edit", args=[self.product.pk]),
+            reverse("inventory:category_list"),
+            reverse("inventory:supplier_list"),
+            reverse("accounts:user_list"),
+            reverse("accounts:password_request_list"),
+            reverse("store:settings"),
+            reverse("notifications:list"),
+        ):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        resp = self.client.post(
+            reverse("inventory:product_add_stock", args=[self.product.pk]),
+            {"quantity": 5, "unit_cost": "10.00", "date_received": "2026-01-01"},
+        )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_admin_can_create_a_ceo_and_dashboard_counts_them(self):
+        admin = make_user(User.Roles.ADMIN)
+        self.client.force_login(admin)
+        resp = self.client.post(reverse("accounts:user_create"), {
+            "first_name": "Maria", "last_name": "Santos", "username": "mceo",
+            "email": "mceo@example.com", "role": User.Roles.CEO,
+            "password1": "Strong-pass-981!", "password2": "Strong-pass-981!",
+        })
+        self.assertRedirects(resp, reverse("accounts:user_list"), fetch_redirect_response=False)
+        self.assertEqual(User.objects.get(username="mceo").role, User.Roles.CEO)
+        self.assertEqual(self.client.get(reverse("dashboard:index")).context["total_ceos"], 2)
+
+
+class MessageModalTests(TestCase):
+    """Alerts are shown in Bootstrap modals, not alert bars or browser dialogs."""
+
+    def test_messages_render_in_modal_on_app_pages(self):
+        admin = make_user(User.Roles.ADMIN)
+        self.client.force_login(admin)
+        resp = self.client.post(reverse("accounts:user_create"), {
+            "first_name": "Ana", "last_name": "Cruz", "username": "ana", "email": "ana@example.com",
+            "role": User.Roles.CASHIER, "password1": "Strong-pass-981!", "password2": "Strong-pass-981!",
+        }, follow=True)
+        self.assertContains(resp, 'id="messageModal"')
+        self.assertContains(resp, 'data-message-level="success"')
+        self.assertContains(resp, "User &#x27;ana&#x27; created successfully.")
+        self.assertNotContains(resp, "alert-dismissible")
+        self.assertContains(resp, "assets/js/modals.js")
+
+    def test_messages_render_in_modal_on_login_page(self):
+        resp = self.client.post(reverse("accounts:login"), {"username": "nobody", "password": "wrong"})
+        self.assertContains(resp, 'id="messageModal"')
+        self.assertContains(resp, 'data-message-level="danger"')
+        self.assertContains(resp, "assets/js/modals.js")
+
+    def test_no_modal_markup_without_messages(self):
+        resp = self.client.get(reverse("accounts:login"))
+        self.assertNotContains(resp, 'id="messageModal"')
+        self.assertContains(resp, 'id="appDialog"')
+
+    def test_no_browser_confirm_dialogs_left(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        roots = [settings.BASE_DIR / "templates", settings.BASE_DIR / "static" / "assets" / "js"]
+        for root in roots:
+            for path in Path(root).rglob("*"):
+                if path.suffix in {".html", ".js"}:
+                    text = path.read_text(encoding="utf-8")
+                    self.assertNotRegex(text, r"(?<![\w.])confirm\(", path)
+                    self.assertNotRegex(text, r"(?<![\w.])alert\(", path)

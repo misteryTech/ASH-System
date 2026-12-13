@@ -1,0 +1,61 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Edit Location{% endblock %}
+{% block page_title %}Inventory{% endblock %}
+{% block breadcrumb %}Edit Location{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-xl-6">
+    <div class="card">
+      <div class="card-body pt-4">
+        <h5 class="card-title"><i class="bi bi-geo-alt me-1"></i>Edit Location: {{ object }}</h5>
+        <form method="post" class="row g-3">
+          {% csrf_token %}
+          <div class="col-md-6">
+            <label for="{{ form.name.id_for_label }}" class="form-label">Location <span class="text-danger">*</span></label>
+            {{ form.name }}
+            {% for error in form.name.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.area.id_for_label }}" class="form-label">Area</label>
+            {{ form.area }}
+            <datalist id="location-areas">{% for area in areas %}<option value="{{ area }}">{% endfor %}</datalist>
+          </div>
+          <div class="col-12">
+            <label for="{{ form.description.id_for_label }}" class="form-label">Description</label>
+            {{ form.description }}
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              {{ form.is_active }}
+              <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Active (shown in the location lists)</label>
+            </div>
+          </div>
+          <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <a href="{% url 'inventory:location_list' %}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card">
+      <div class="card-body pt-4">
+        <h5 class="card-title">Products kept here ({{ products|length }})</h5>
+        <ul class="list-group list-group-flush">
+          {% for product in products %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <a href="{% url 'inventory:product_detail' product.pk %}">{{ product.name }}</a>
+            <span class="text-muted small"><code>{{ product.sku }}</code> · {{ product.quantity_on_hand }} on hand</span>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-muted px-0">No products use this as their usual location.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -54,7 +54,12 @@
         </thead>
         <tbody>
           {% for user_obj in users %}
-          <tr>
+          <tr data-detail-title="{{ user_obj.get_full_name|default:user_obj.username }}">
+            <template class="row-details">
+              <dt>Last login</dt><dd>{{ user_obj.last_login|date:"M j, Y g:i A"|default:"Never" }}</dd>
+              <dt>Joined</dt><dd>{{ user_obj.date_joined|date:"M j, Y g:i A" }}</dd>
+              <dt>Staff / superuser</dt><dd>{% if user_obj.is_superuser %}Superuser{% elif user_obj.is_staff %}Staff{% else %}—{% endif %}</dd>
+            </template>
             <td>{{ user_obj.username }}</td>
             <td>{{ user_obj.get_full_name|default:"—" }}</td>
             <td>{{ user_obj.email }}</td>

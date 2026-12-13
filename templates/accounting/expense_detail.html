@@ -1,0 +1,47 @@
+{% extends 'base/base.html' %}
+{% load accounting_tags %}
+{% block title %}Expense{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Expense{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-0 h-100">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-start">
+          <h5 class="card-title p-0">{{ expense.payee }} — {{ expense.amount|peso }}
+            {% if expense.status == 'VOIDED' %}<span class="badge bg-secondary">Voided</span>{% else %}<span class="badge bg-success">Posted</span>{% endif %}</h5>
+          <a href="{% url 'accounting:expense_list' %}" class="btn btn-sm btn-outline-secondary">Back</a>
+        </div>
+        <dl class="row-detail-list mt-2">
+          <dt>Date</dt><dd>{{ expense.date|date:"F d, Y" }}</dd>
+          <dt>Account</dt><dd>{{ expense.account }}</dd>
+          <dt>Paid from</dt><dd>{{ expense.get_paid_from_display }}{% if expense.drawer_cashier %} — drawer of {{ expense.drawer_cashier.get_full_name|default:expense.drawer_cashier.username }}{% endif %}</dd>
+          <dt>OR / invoice no.</dt><dd>{{ expense.reference|default:"—" }}</dd>
+          <dt>Remarks</dt><dd>{{ expense.remarks|default:"—"|linebreaksbr }}</dd>
+          <dt>Recorded by</dt><dd>{{ expense.created_by_name|default:"—" }} · {{ expense.created_at|date:"M d, Y g:i A" }}</dd>
+          {% if expense.status == 'VOIDED' %}<dt>Void reason</dt><dd>{{ expense.void_reason }}</dd>{% endif %}
+        </dl>
+        <h6 class="mt-3">Journal entries</h6>
+        <ul class="mb-0">{% for e in entries %}<li><a href="{% url 'accounting:journal_detail' e.pk %}">{{ e.entry_number }}</a> — {{ e.description }} ({{ e.get_status_display }})</li>{% endfor %}</ul>
+        {% if can_record and expense.status == 'POSTED' %}
+        <form method="post" action="{% url 'accounting:expense_void' expense.pk %}" class="row g-2 mt-3" data-confirm="Void this expense? A reversing entry will be posted." data-confirm-ok="Void expense" data-confirm-variant="danger">
+          {% csrf_token %}
+          <div class="col-md-8">{{ void_form.reason }}</div>
+          <div class="col-md-4"><button class="btn btn-outline-danger w-100"><i class="bi bi-x-octagon"></i> Void</button></div>
+          <div class="col-12 form-text">Reason for voiding (required).</div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-0 h-100"><div class="card-body pt-3">
+      <h5 class="card-title p-0">Receipt photo</h5>
+      {% if expense.receipt_photo %}<a href="{{ expense.receipt_photo.url }}" target="_blank" rel="noopener"><img src="{{ expense.receipt_photo.url }}" alt="Receipt" class="img-fluid rounded border"></a>
+      {% else %}<p class="text-muted mb-0">No photo attached.</p>{% endif %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

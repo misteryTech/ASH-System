@@ -1,0 +1,243 @@
+{% extends 'base/base.html' %}
+
+{% block title %}{% if customer %}{{ customer.name }}{% else %}Register Customer{% endif %}{% endblock %}
+{% block page_title %}Customers{% endblock %}
+{% block breadcrumb %}{% if customer %}{{ customer.name }}{% else %}Register Customer{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .cf-section { font-weight: 700; color: #012970; font-size: .95rem; margin: .5rem 0 0; padding-top: .75rem; border-top: 1px solid #e3e8ef; }
+  .cf-section:first-of-type { border-top: 0; padding-top: 0; }
+  .cf-id-photo { max-width: 100%; max-height: 180px; border-radius: .5rem; border: 1px solid #e3e8ef; }
+  .credit-meter { height: .6rem; }
+  .credit-stat .label { color: #6c7a91; font-size: .78rem; }
+  .credit-stat .value { font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="{% if customer %}col-xl-7{% else %}col-xl-8 mx-auto{% endif %}">
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">
+          {% if customer %}{{ customer.name }}{% else %}Register Customer{% endif %}
+          {% if customer.is_vip %}<span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill"></i> VIP {{ customer.discount_percent|floatformat:"-2" }}% off</span>{% endif %}
+          {% if customer.can_buy_on_credit %}<span class="badge bg-info text-dark ms-1"><i class="bi bi-credit-card-2-front"></i> Credit</span>{% endif %}
+          {% if customer %}<a href="{% url 'sales:customer_log' customer.pk %}" class="btn btn-sm btn-outline-secondary float-end"><i class="bi bi-clock-history"></i> View log</a>{% endif %}
+        </h5>
+
+        <form method="post" enctype="multipart/form-data" class="row g-3" novalidate>
+          {% csrf_token %}
+
+          <h6 class="col-12 cf-section"><i class="bi bi-person me-1"></i>Customer details</h6>
+          {% include "sales/includes/field.html" with field=form.name %}
+          {% include "sales/includes/field.html" with field=form.phone %}
+          {% include "sales/includes/field.html" with field=form.email %}
+          {% include "sales/includes/field.html" with field=form.address col="col-md-6" %}
+          {% include "sales/includes/field.html" with field=form.notes col="col-12" %}
+
+          <h6 class="col-12 cf-section"><i class="bi bi-person-vcard me-1"></i>Identification card</h6>
+          <div class="col-12 text-muted small mt-1">Needed before a customer can buy on credit. Check the ID in person.</div>
+          {% include "sales/includes/field.html" with field=form.id_type %}
+          {% include "sales/includes/field.html" with field=form.id_number %}
+          <div class="col-md-6">
+            <label for="{{ form.id_photo.id_for_label }}" class="form-label">ID photo (optional)</label>
+            {{ form.id_photo }}
+            <div class="form-text">A clear picture of the front of the ID (JPG, PNG or WEBP, up to 5 MB).</div>
+            {% for error in form.id_photo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            {% if form.remove_id_photo %}
+            <div class="form-check mt-2">
+              {{ form.remove_id_photo }}
+              <label class="form-check-label" for="{{ form.remove_id_photo.id_for_label }}">{{ form.remove_id_photo.label }}</label>
+            </div>
+            {% endif %}
+          </div>
+          <div class="col-md-6">
+            {% if customer.id_photo %}
+            <a href="{{ customer.id_photo.url }}" target="_blank" rel="noopener" title="Open the full picture">
+              <img src="{{ customer.id_photo.url }}" alt="ID of {{ customer.name }}" class="cf-id-photo">
+            </a>
+            {% endif %}
+          </div>
+
+          {% if form.is_vip %}
+          <h6 class="col-12 cf-section"><i class="bi bi-star me-1"></i>VIP discount</h6>
+          <div class="col-md-6">
+            <div class="form-check form-switch mt-md-4">
+              {{ form.is_vip }}
+              <label class="form-check-label" for="{{ form.is_vip.id_for_label }}"><i class="bi bi-star-fill text-warning"></i> VIP customer</label>
+            </div>
+            {% for error in form.is_vip.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          {% include "sales/includes/field.html" with field=form.discount_percent suffix="%" help="Taken off every purchase automatically while VIP is on." %}
+          {% endif %}
+
+          {% if form.credit_limit %}
+          <h6 class="col-12 cf-section"><i class="bi bi-credit-card-2-front me-1"></i>Store credit</h6>
+          {% include "sales/includes/field.html" with field=form.credit_limit prefix="₱" help="The most this customer may owe at one time. 0 = no credit. Needs the ID above." %}
+          {% if customer %}
+          <div class="col-md-6 small text-muted pt-md-4">Owes now: <strong class="text-dark">₱{{ customer.credit_balance|floatformat:"2g" }}</strong></div>
+          {% endif %}
+          {% endif %}
+
+          <h6 class="col-12 cf-section"><i class="bi bi-toggle-on me-1"></i>Status</h6>
+          <div class="col-md-6">
+            <div class="form-check form-switch">
+              {{ form.is_active }}
+              <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Active</label>
+            </div>
+          </div>
+
+          {% if not form.can_set_vip or not form.can_set_credit %}
+          <div class="col-12 text-muted small">
+            <i class="bi bi-lock"></i>
+            {% if not form.can_set_vip %}VIP discounts{% endif %}{% if not form.can_set_vip and not form.can_set_credit %} and {% endif %}{% if not form.can_set_credit %}credit limits{% endif %} are set by an authorised user.
+            {% if customer.is_vip and not form.can_set_vip %}This customer gets {{ customer.discount_percent|floatformat:"-2" }}% off.{% endif %}
+            {% if customer.credit_limit and not form.can_set_credit %}Credit limit: ₱{{ customer.credit_limit|floatformat:"2g" }}.{% endif %}
+          </div>
+          {% endif %}
+
+          <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>{% if customer %}Save Changes{% else %}Register Customer{% endif %}</button>
+            <a href="{% if request.GET.next == 'pos' %}{% url 'sales:pos' %}{% else %}{% url 'sales:customer_list' %}{% endif %}" class="btn btn-outline-secondary">Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {% if customer %}
+  <div class="col-xl-5">
+    {% if can_request_credit or pending_credit_request %}
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title pb-1"><i class="bi bi-send-check me-1"></i>Credit limit</h5>
+        <div class="small mb-2">Current limit: <strong>₱{{ customer.credit_limit|floatformat:"2g" }}</strong> · Credit limits are approved by the Owner or Accounting.</div>
+        {% if pending_credit_request %}
+        <div class="alert alert-warning py-2 small mb-0">
+          <i class="bi bi-hourglass-split me-1"></i>Waiting for approval: <strong>₱{{ pending_credit_request.requested_limit|floatformat:"2g" }}</strong>,
+          asked by {{ pending_credit_request.requested_by_name|default:"—" }} on {{ pending_credit_request.created_at|date:"M d, Y" }}.
+          {% if pending_credit_request.requested_by_id == request.user.pk %}
+          <form method="post" action="{% url 'sales:credit_request_cancel' pending_credit_request.pk %}" class="d-inline">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-link btn-sm p-0 align-baseline" data-confirm="Cancel this credit limit request?">Cancel request</button>
+          </form>
+          {% endif %}
+        </div>
+        {% else %}
+        {% if last_credit_request %}
+        <div class="small text-muted mb-2">
+          Last request: ₱{{ last_credit_request.requested_limit|floatformat:"2g" }} — {{ last_credit_request.get_status_display|lower }}{% if last_credit_request.status == "APPROVED" %} at ₱{{ last_credit_request.approved_limit|floatformat:"2g" }}{% endif %}{% if last_credit_request.decided_by_name %} by {{ last_credit_request.decided_by_name }}{% endif %}{% if last_credit_request.decision_note %} ("{{ last_credit_request.decision_note }}"){% endif %}.
+        </div>
+        {% endif %}
+        {% if not customer.has_id_on_file %}
+        <div class="alert alert-warning py-2 small mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Add the customer's ID (type and number) and save, then ask for credit.</div>
+        {% elif not customer.is_active %}
+        <div class="small text-muted">Inactive customers cannot get credit.</div>
+        {% else %}
+        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#creditRequestModal"><i class="bi bi-send me-1"></i>Request credit limit</button>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% if not pending_credit_request and customer.has_id_on_file and customer.is_active %}
+    <div class="modal fade" id="creditRequestModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form method="post" action="{% url 'sales:credit_request_create' customer.pk %}" class="modal-content">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <div class="modal-header"><h5 class="modal-title">Request credit limit · {{ customer.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+          <div class="modal-body">
+            <label class="form-label" for="creditRequestAmount">Credit limit to ask for (₱)</label>
+            <input type="number" step="0.01" min="0.01" class="form-control" id="creditRequestAmount" name="amount" required>
+            <div class="form-text">Now ₱{{ customer.credit_limit|floatformat:"2g" }}{% if customer.credit_balance %}; owes ₱{{ customer.credit_balance|floatformat:"2g" }}{% endif %}.</div>
+            <label class="form-label mt-3" for="creditRequestReason">Reason</label>
+            <textarea class="form-control" id="creditRequestReason" name="reason" rows="3" maxlength="1000" required placeholder="e.g. Regular customer, buys parts weekly for his shop"></textarea>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Send for approval</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% if customer.credit_limit or customer.credit_balance %}
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title mb-0"><i class="bi bi-credit-card-2-front me-1"></i>Store Credit</h5>
+          {% if can_take_payment and customer.credit_balance %}
+          <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#creditPaymentModal"><i class="bi bi-cash-coin me-1"></i>Record payment</button>
+          {% endif %}
+        </div>
+        <div class="row text-center g-2 my-2 credit-stat">
+          <div class="col-4"><div class="label">Limit</div><div class="value">₱{{ customer.credit_limit|floatformat:"2g" }}</div></div>
+          <div class="col-4"><div class="label">Owes</div><div class="value text-danger">₱{{ customer.credit_balance|floatformat:"2g" }}</div></div>
+          <div class="col-4"><div class="label">Available</div><div class="value text-success">₱{{ customer.credit_available|floatformat:"2g" }}</div></div>
+        </div>
+        {% if customer.credit_limit %}
+        <div class="progress credit-meter mb-2" role="progressbar" aria-label="Credit used">
+          <div class="progress-bar {% if customer.credit_balance >= customer.credit_limit %}bg-danger{% else %}bg-warning{% endif %}" style="width: {% widthratio customer.credit_balance customer.credit_limit 100 %}%"></div>
+        </div>
+        {% endif %}
+        {% if not customer.has_id_on_file %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i>No ID on file — credit sales are blocked until the ID is added.</div>{% endif %}
+
+        <h6 class="mt-3 mb-2 small text-uppercase text-muted fw-bold">Credit history</h6>
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Date</th><th>What</th><th class="text-end">Amount</th><th class="text-end">Balance</th></tr></thead>
+          <tbody>
+            {% for row in credit_ledger %}
+            <tr>
+              <td class="text-muted small text-nowrap">{{ row.at|date:"M d, Y" }}</td>
+              {% if row.kind == "sale" %}
+              <td>Purchase {% if can_see_receipts %}<a href="{% url 'sales:receipt' row.obj.pk %}">{{ row.obj.receipt_number }}</a>{% else %}{{ row.obj.receipt_number }}{% endif %}</td>
+              <td class="text-end text-danger">+₱{{ row.obj.total|floatformat:"2g" }}</td>
+              <td class="text-end">₱{{ row.obj.credit_balance_after|floatformat:"2g" }}</td>
+              {% else %}
+              <td>Payment · {{ row.obj.get_method_display }}{% if row.obj.reference %} <span class="small text-muted">{{ row.obj.reference }}</span>{% endif %}<div class="small text-muted">by {{ row.obj.received_by_name|default:"—" }}{% if row.obj.notes %} — {{ row.obj.notes }}{% endif %}</div></td>
+              <td class="text-end text-success">−₱{{ row.obj.amount|floatformat:"2g" }}</td>
+              <td class="text-end">₱{{ row.obj.balance_after|floatformat:"2g" }}</td>
+              {% endif %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-muted text-center py-3">No credit purchases or payments yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">Purchase History</h5>
+        <div class="row text-center mb-3">
+          <div class="col"><div class="text-muted small">Purchases</div><div class="fs-5 fw-bold">{{ history.count }}</div></div>
+          <div class="col"><div class="text-muted small">Total Spent</div><div class="fs-5 fw-bold">₱{{ history.spent|default:0|floatformat:"2g" }}</div></div>
+          <div class="col"><div class="text-muted small">Discounts</div><div class="fs-5 fw-bold text-success">₱{{ history.saved|default:0|floatformat:"2g" }}</div></div>
+        </div>
+        <table class="table table-sm align-middle mb-0">
+          <tbody>
+            {% for sale in recent_sales %}
+            <tr>
+              <td>{% if can_see_receipts %}<a href="{% url 'sales:receipt' sale.pk %}">{{ sale.receipt_number }}</a>{% else %}{{ sale.receipt_number }}{% endif %}{% if sale.payment_method == "CREDIT" %} <span class="badge bg-info text-dark">Credit</span>{% endif %}</td>
+              <td class="text-muted small">{{ sale.created_at|date:"M d, Y" }}</td>
+              <td class="text-end">₱{{ sale.total|floatformat:"2g" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td class="text-muted text-center py-3">No purchases yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if can_see_receipts and history.count %}
+        <a href="{% url 'sales:sale_list' %}?quick=all&customer={{ customer.pk }}" class="btn btn-sm btn-outline-secondary mt-3">All purchases</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if can_take_payment and customer.credit_balance %}
+  {% include "sales/includes/credit_payment_modal.html" with target=customer %}
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

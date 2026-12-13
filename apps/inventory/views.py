@@ -9,7 +9,7 @@ from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils.dateparse import parse_date
 
 from apps.accounts.models import User
@@ -18,6 +18,7 @@ from apps.notifications import services as notify
 from .forms import (
     BrandForm,
     CategoryForm,
+    LocationForm,
     ManufacturerForm,
     ProductAttributeValueFormSet,
     ProductForm,
@@ -28,6 +29,7 @@ from .forms import (
 )
 from .models import (
     MAX_PRODUCT_IMAGES,
+    BatchConsumption,
     Brand,
     Category,
     InventoryActivityLog,
@@ -35,6 +37,7 @@ from .models import (
     Product,
     ProductImage,
     StockBatch,
+    StorageLocation,
     Supplier,
 )
 from .permissions import (
@@ -57,7 +60,7 @@ from .services import (
 from .stock_fifo import FIFO_ORDER, receive_stock
 from .cost_monitor import cost_monitor_counts, cost_monitor_rows, inventory_value, stock_cost_summary
 from .permissions import cost_monitor_view_required
-from .utils import Label, barcode_value_for, generate_barcode_png
+from .utils import Label, barcode_value_for, generate_barcode_png, label_barcode_value, split_label_code
 
 # ---------- Lookup CRUD helpers (Category / Brand / Manufacturer / Supplier) ----------
 # Shared logic for the four simple lookup tables so each concrete view below
@@ -125,6 +128,78 @@ def category_toggle(request, pk):
     return _lookup_toggle(request, Category, pk, "inventory:category_list")
 
 
+# ---------- Storage locations ----------
+
+
+@inventory_manage_required
+def location_list(request):
+    query = request.GET.get("q", "").strip()
+    items = StorageLocation.objects.annotate(
+        product_count=Count("products", distinct=True),
+        stock_on_hand=Sum("batches__quantity_remaining"),
+    )
+    if query:
+        items = items.filter(Q(name__icontains=query) | Q(area__icontains=query))
+    if request.method == "POST":
+        form = LocationForm(request.POST)
+        if form.is_valid():
+            location = form.save()
+            messages.success(request, f"Location '{location}' added.")
+            return redirect("inventory:location_list")
+        messages.error(request, "Please correct the errors below.")
+    else:
+        form = LocationForm()
+    areas = StorageLocation.objects.exclude(area="").values_list("area", flat=True).distinct().order_by("area")
+    return render(
+        request,
+        "inventory/location_list.html",
+        {"items": items, "form": form, "query": query, "areas": list(areas)},
+    )
+
+
+@inventory_manage_required
+def location_edit(request, pk):
+    location = get_object_or_404(StorageLocation, pk=pk)
+    form = LocationForm(request.POST or None, instance=location)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Location '{location}' updated.")
+            return redirect("inventory:location_list")
+        messages.error(request, "Please correct the errors below.")
+    products = location.products.order_by("name")
+    areas = StorageLocation.objects.exclude(area="").values_list("area", flat=True).distinct().order_by("area")
+    return render(
+        request,
+        "inventory/location_edit.html",
+        {"form": form, "object": location, "products": products, "areas": list(areas)},
+    )
+
+
+@inventory_manage_required
+def location_toggle(request, pk):
+    location = get_object_or_404(StorageLocation, pk=pk)
+    if request.method == "POST":
+        location.is_active = not location.is_active
+        location.save(update_fields=["is_active", "updated_at"])
+        messages.success(request, f"'{location}' has been {'activated' if location.is_active else 'deactivated'}.")
+    return redirect("inventory:location_list")
+
+
+@inventory_manage_required
+def location_quick_add(request):
+    """Add a location from the product form or the Receive Stock window
+    without leaving the page. POST name (+ area) -> JSON {id, label}."""
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only."}, status=405)
+    form = LocationForm({"name": request.POST.get("name", ""), "area": request.POST.get("area", ""), "is_active": True})
+    if not form.is_valid():
+        errors = [e for field in form.errors.values() for e in field]
+        return JsonResponse({"error": " ".join(errors) or "Could not add the location."}, status=400)
+    location = form.save()
+    return JsonResponse({"id": location.pk, "label": str(location)}, status=201)
+
+
 @inventory_manage_required
 def brand_list(request):
     return _lookup_list(request, Brand, BrandForm, "inventory/brand_list.html", "inventory:brand_list")
@@ -179,11 +254,11 @@ def supplier_toggle(request, pk):
 
 @inventory_view_required
 def product_list(request):
-    query = request.GET.get("q", "").strip()
+    query, _ = split_label_code(request.GET.get("q", ""))  # a scanned label works as a search
     category_filter = request.GET.get("category", "").strip()
     status_filter = request.GET.get("status", "").strip()
 
-    products = Product.objects.select_related("category", "brand", "manufacturer")
+    products = Product.objects.select_related("category", "brand", "manufacturer", "location", "updated_by")
     if query:
         products = products.filter(
             Q(name__icontains=query)
@@ -191,6 +266,8 @@ def product_list(request):
             | Q(barcode_number__icontains=query)
             | Q(part_number__icontains=query)
             | Q(oem_number__icontains=query)
+            | Q(location__name__icontains=query)
+            | Q(location__area__icontains=query)
         )
     if category_filter:
         products = products.filter(category_id=category_filter)
@@ -207,6 +284,36 @@ def product_list(request):
         "categories": Category.objects.filter(is_active=True),
     }
     return render(request, "inventory/product_list.html", context)
+
+
+@inventory_view_required
+def low_stock_list(request):
+    """Products at or below their reorder level, with a suggested order."""
+    from .low_stock import low_stock_queryset, low_stock_rows
+
+    query, _ = split_label_code(request.GET.get("q", ""))
+    category_filter = request.GET.get("category", "").strip()
+    show = request.GET.get("show", "").strip()
+    products = low_stock_queryset()
+    if query:
+        products = products.filter(Q(name__icontains=query) | Q(sku__icontains=query) | Q(barcode_number__icontains=query))
+    if category_filter.isdigit():
+        products = products.filter(category_id=int(category_filter))
+    if show == "out":
+        products = products.filter(quantity_on_hand=0)
+    elif show == "low":
+        products = products.filter(quantity_on_hand__gt=0)
+    rows = low_stock_rows(products)
+    all_low = low_stock_queryset()
+    return render(request, "inventory/low_stock_list.html", {
+        "rows": rows,
+        "query": query,
+        "category_filter": category_filter,
+        "show": show,
+        "categories": Category.objects.filter(is_active=True),
+        "out_count": all_low.filter(quantity_on_hand=0).count(),
+        "low_count": all_low.filter(quantity_on_hand__gt=0).count(),
+    })
 
 
 @inventory_manage_required
@@ -344,7 +451,7 @@ def product_detail(request, pk):
         action__in=[InventoryActivityLog.Action.STOCK_ADDED, InventoryActivityLog.Action.STOCK_RECEIVED]
     ).annotate(effective_date=Coalesce("activity_date", TruncDate("created_at"))).order_by("-effective_date", "-created_at")[:20]
 
-    batches = list(product.batches.select_related("supplier", "product").order_by(*FIFO_ORDER))
+    batches = list(product.batches.select_related("supplier", "product", "location").order_by(*FIFO_ORDER))
     latest_batch = max(batches, key=lambda b: (b.created_at, b.id), default=None)
 
     # Just received? Offer to print that batch's labels right away.
@@ -357,7 +464,9 @@ def product_detail(request, pk):
         "product": product,
         "image_form": ProductImageForm(),
         "max_images": MAX_PRODUCT_IMAGES,
-        "stock_add_form": StockAddForm(initial={"date_received": date.today(), "unit_cost": product.cost_price}),
+        "stock_add_form": StockAddForm(
+            initial={"date_received": date.today(), "unit_cost": product.cost_price}, product=product
+        ),
         "stock_history": stock_history,
         "batches": batches,
         "cost_summary": stock_cost_summary(product),
@@ -385,6 +494,10 @@ def product_add_stock(request, pk):
                     invoice_number=data["invoice_number"],
                     expiry_date=data["expiry_date"],
                     remarks=data["remarks"],
+                    location=data["location"],
+                    set_product_location=data["set_product_location"],
+                    payment_terms=data["payment_terms"],
+                    due_date=data["due_date"],
                     user=request.user,
                     request=request,
                 )
@@ -466,7 +579,10 @@ def product_image_set_primary(request, pk, image_id):
 @inventory_view_required
 def product_barcode_image(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    png_bytes = generate_barcode_png(barcode_value_for(product))
+    # ?label=1 -> the printed-label barcode, which also carries today's
+    # selling price so the POS can spot labels printed before a price change.
+    value = label_barcode_value(product) if request.GET.get("label") else barcode_value_for(product)
+    png_bytes = generate_barcode_png(value)
     return HttpResponse(png_bytes, content_type="image/png")
 
 
@@ -491,7 +607,7 @@ def product_barcode_print(request, pk):
 @inventory_view_required
 def barcode_bulk_select(request):
     products = Product.objects.filter(is_active=True).select_related("category", "brand")
-    query = request.GET.get("q", "").strip()
+    query, _ = split_label_code(request.GET.get("q", ""))
     if query:
         products = products.filter(Q(name__icontains=query) | Q(sku__icontains=query))
     return render(request, "inventory/barcode_bulk_select.html", {"products": products, "query": query})
@@ -556,7 +672,7 @@ def activity_log_list(request):
     year_raw = request.GET.get("year", "").strip()
     user_id = request.GET.get("user", "").strip()
     action = request.GET.get("action", "").strip()
-    query = request.GET.get("q", "").strip()
+    query, _ = split_label_code(request.GET.get("q", ""))
 
     date_from = date_to = None
     period_mode = "all"
@@ -590,6 +706,7 @@ def activity_log_list(request):
             | Q(barcode_snapshot__icontains=query)
             | Q(product__part_number__icontains=query)
             | Q(product__oem_number__icontains=query)
+            | Q(remarks__icontains=query)  # e.g. "Stock Room": where stock was fetched from
         )
 
     logs = logs.order_by("-effective_date", "-created_at")
@@ -682,9 +799,9 @@ BATCH_TOTAL_COST = ExpressionWrapper(
 
 @incoming_stock_view_required
 def stock_incoming_list(request):
-    batches = StockBatch.objects.select_related("product", "supplier", "received_by")
+    batches = StockBatch.objects.select_related("product", "supplier", "received_by", "location")
 
-    query = request.GET.get("q", "").strip()
+    query, _ = split_label_code(request.GET.get("q", ""))
     supplier_id = request.GET.get("supplier", "").strip()
     status = request.GET.get("status", "").strip()
     quick = request.GET.get("quick", "").strip()
@@ -745,7 +862,9 @@ def stock_incoming_list(request):
 
 @incoming_stock_view_required
 def stock_batch_detail(request, pk):
-    batch = get_object_or_404(StockBatch.objects.select_related("product", "supplier", "received_by"), pk=pk)
+    batch = get_object_or_404(
+        StockBatch.objects.select_related("product", "supplier", "received_by", "location"), pk=pk
+    )
     consumptions = batch.consumptions.select_related("created_by").order_by("-created_at", "-id")
     return render(
         request,
@@ -850,3 +969,106 @@ def cost_monitor(request):
         "threshold": low_margin_threshold(),
     }
     return render(request, "inventory/cost_monitor.html", context)
+
+
+# ---------- Stock by location (read-only, for the Owner and managers) ----------
+
+
+@incoming_stock_view_required
+def locations_overview(request):
+    """Where the stock on hand is: units of each product in each location,
+    grouped by area, plus the latest units fetched from each location.
+    Built from the open batches (each delivery remembers where it was put)."""
+    from decimal import Decimal
+
+    from apps.accounts.permissions import Permission, user_can
+
+    area = request.GET.get("area", "").strip()
+    query, _ = split_label_code(request.GET.get("q", ""))
+    show_cost = user_can(request.user, Permission.COST_MONITOR_VIEW, request)
+
+    batches = StockBatch.objects.filter(quantity_remaining__gt=0, product__is_active=True)
+    if area == "__none__":
+        batches = batches.filter(location__isnull=True)
+    elif area:
+        batches = batches.filter(location__area=area)
+    if query:
+        batches = batches.filter(
+            Q(product__name__icontains=query) | Q(product__sku__icontains=query)
+            | Q(location__name__icontains=query) | Q(location__area__icontains=query)
+        )
+    rows = (
+        batches.values(
+            "location_id", "location__area", "location__name",
+            "product_id", "product__name", "product__sku", "product__reorder_level", "product__quantity_on_hand",
+        )
+        .annotate(
+            units=Sum("quantity_remaining"),
+            value=Sum(ExpressionWrapper(F("quantity_remaining") * F("unit_cost"), output_field=DecimalField())),
+            batch_count=Count("id"),
+        )
+        .order_by("location__area", "location__name", "product__name")
+    )
+
+    places, areas = {}, {}
+    for row in rows:
+        key = row["location_id"]
+        area_name = row["location__area"] or ("" if key else "Not placed")
+        place = places.setdefault(key, {
+            "id": key,
+            "area": area_name,
+            "name": row["location__name"] or "Location not set",
+            "products": [],
+            "units": 0,
+            "value": Decimal("0"),
+        })
+        place["products"].append({
+            "id": row["product_id"],
+            "name": row["product__name"],
+            "sku": row["product__sku"],
+            "units": row["units"],
+            "value": row["value"] or Decimal("0"),
+            "batches": row["batch_count"],
+            "total_on_hand": row["product__quantity_on_hand"],
+            "low": row["product__quantity_on_hand"] <= row["product__reorder_level"],
+        })
+        place["units"] += row["units"]
+        place["value"] += row["value"] or Decimal("0")
+        summary = areas.setdefault(area_name or "No area", {"name": area_name or "No area", "units": 0, "value": Decimal("0"), "places": 0, "products": set()})
+        summary["units"] += row["units"]
+        summary["value"] += row["value"] or Decimal("0")
+        summary["products"].add(row["product_id"])
+    for place in places.values():
+        areas[place["area"] or "No area"]["places"] += 1
+    area_cards = [
+        {**a, "products": len(a["products"])} for a in sorted(areas.values(), key=lambda a: (a["name"] == "Not placed", a["name"]))
+    ]
+    # Unplaced stock last, so it stands out as something to fix.
+    place_list = sorted(places.values(), key=lambda p: (p["id"] is None, p["area"], p["name"]))
+
+    fetched = (
+        BatchConsumption.objects.select_related("product", "created_by")
+        .exclude(location_name="")
+        .order_by("-created_at", "-id")
+    )
+    if area and area != "__none__":
+        fetched = fetched.filter(location_name__startswith=f"{area} ·")
+    recent_fetches = list(fetched[:15])
+
+    all_areas = list(
+        StorageLocation.objects.exclude(area="").values_list("area", flat=True).distinct().order_by("area")
+    )
+    return render(
+        request,
+        "inventory/locations_overview.html",
+        {
+            "places": place_list,
+            "area_cards": area_cards,
+            "recent_fetches": recent_fetches,
+            "all_areas": all_areas,
+            "area": area,
+            "query": query,
+            "show_cost": show_cost,
+            "total_units": sum(p["units"] for p in place_list),
+        },
+    )

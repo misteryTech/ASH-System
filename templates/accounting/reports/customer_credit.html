@@ -1,0 +1,97 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block extra_filters %}
+<div class="col-md-4">
+  <label class="form-label small mb-1" for="creditSearch">Customer</label>
+  <input type="search" name="q" id="creditSearch" class="form-control" placeholder="Name, phone or ID no." value="{{ search }}">
+</div>
+<div class="col-md-3">
+  <label class="form-label small mb-1" for="creditShow">Show</label>
+  <select name="show" id="creditShow" class="form-select">
+    <option value="credit" {% if show == 'credit' %}selected{% endif %}>Customers with credit</option>
+    <option value="owing" {% if show == 'owing' %}selected{% endif %}>Only those who owe</option>
+    <option value="all" {% if show == 'all' %}selected{% endif %}>All customers</option>
+  </select>
+</div>
+{% endblock %}
+
+{% block report_body %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">Total credit limits</div><div class="fs-5 fw-bold">{{ report.total_limit|peso }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">Total owed</div><div class="fs-5 fw-bold text-danger">{{ report.total_owes|peso }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">Credit remaining</div><div class="fs-5 fw-bold text-success">{{ report.total_remaining|peso }}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">Customers owing / over limit</div><div class="fs-5 fw-bold">{{ report.owing_count }} / <span class="{% if report.over_limit_count %}text-danger{% endif %}">{{ report.over_limit_count }}</span></div></div></div>
+</div>
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead>
+      <tr><th>Customer</th><th>Phone</th><th>ID</th><th class="text-end">Credit limit</th><th class="text-end">Owes</th><th class="text-end">Credit remaining</th><th style="min-width: 110px">Used</th><th>Last payment</th><th class="text-end">Oldest unpaid</th><th>Status</th>{% if not printing %}<th class="text-end">Actions</th>{% endif %}</tr>
+    </thead>
+    <tbody>
+      {% for row in report.customers %}{% with c=row.customer %}
+      <tr data-detail-title="{{ c.name }}">
+        <td class="fw-semibold">{{ c.name }}</td>
+        <td>{{ c.phone|default:"—" }}</td>
+        <td class="small">{% if c.has_id_on_file %}{{ c.get_id_type_display }}<div class="text-muted">{{ c.id_number }}</div>{% else %}<span class="text-danger">No ID</span>{% endif %}</td>
+        <td class="text-end">{{ row.limit|peso }}</td>
+        <td class="text-end {% if row.owes %}text-danger fw-semibold{% endif %}">{{ row.owes|peso:True }}</td>
+        <td class="text-end {% if row.remaining < 0 %}text-danger fw-bold{% else %}text-success{% endif %}">{{ row.remaining|peso }}</td>
+        <td>{% if row.used is not None %}
+          <div class="progress" style="height: 6px" role="progressbar" aria-valuenow="{{ row.used|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="Credit used">
+            <div class="progress-bar {% if row.used >= 100 %}bg-danger{% elif row.used >= 80 %}bg-warning{% else %}bg-success{% endif %}" style="width: {% if row.used > 100 %}100{% else %}{{ row.used|floatformat:0 }}{% endif %}%"></div>
+          </div><div class="small text-muted">{{ row.used|floatformat:0 }}%</div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="small text-nowrap">{{ row.last_payment|date:"M d, Y"|default:"—" }}</td>
+        <td class="text-end small {% if row.days and row.days > 30 %}text-danger fw-semibold{% endif %}">{% if row.days is not None %}{{ row.days }} day{{ row.days|pluralize }}{% else %}—{% endif %}</td>
+        <td><span class="badge {% if row.status == 'OK' %}bg-success{% elif row.status == 'Near limit' %}bg-warning text-dark{% elif row.status == 'No credit' or row.status == 'Inactive' %}bg-secondary{% else %}bg-danger{% endif %}">{{ row.status }}</span></td>
+        {% if not printing %}
+        <td class="text-end text-nowrap">
+          {% if can_receive and row.owes > 0 %}<a href="{% url 'sales:credit_list' %}?q={{ c.name|urlencode }}" class="btn btn-sm btn-success" title="Record a payment"><i class="bi bi-cash-coin"></i></a>{% endif %}
+          <a href="{% url 'sales:customer_log' c.pk %}" class="btn btn-sm btn-outline-secondary" title="Customer log"><i class="bi bi-clock-history"></i></a>
+          {% if can_set_credit %}{% with pending=pending_requests|get_item:c.pk %}
+          {% if pending %}<a href="{% url 'sales:credit_requests' %}?status=PENDING&q={{ c.name|urlencode }}" class="btn btn-sm btn-warning" title="Credit limit request waiting: ₱{{ pending.requested_limit|floatformat:'2g' }}"><i class="bi bi-hourglass-split"></i> ₱{{ pending.requested_limit|floatformat:"2g" }}</a>
+          {% else %}<button type="button" class="btn btn-sm btn-outline-warning" title="Set credit limit" data-bs-toggle="modal" data-bs-target="#setLimitModal" data-set-limit="{% url 'sales:credit_limit_set' c.pk %}" data-customer-name="{{ c.name }}" data-limit="{{ c.credit_limit|stringformat:'s' }}" data-owes="{{ c.credit_balance|floatformat:'2g' }}" data-has-id="{% if c.has_id_on_file %}1{% endif %}"><i class="bi bi-sliders"></i></button>{% endif %}
+          {% endwith %}{% endif %}
+          {% if can_edit_customer %}<a href="{% url 'sales:customer_edit' c.pk %}" class="btn btn-sm btn-outline-primary" title="Customer details and credit history"><i class="bi bi-person-lines-fill"></i></a>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endwith %}{% empty %}
+      <tr><td colspan="11" class="text-center text-muted py-4">No customers match.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td>Total ({{ report.count }})</td><td></td><td></td><td class="text-end">{{ report.total_limit|peso }}</td><td class="text-end">{{ report.total_owes|peso }}</td><td class="text-end">{{ report.total_remaining|peso }}</td><td colspan="{% if printing %}4{% else %}5{% endif %}"></td></tr></tfoot>
+  </table>
+</div>
+{% if can_set_credit and not printing %}
+<div class="modal fade" id="setLimitModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="post" action="" class="modal-content" data-set-limit-form>
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="modal-header"><h5 class="modal-title">Set credit limit · <span data-name></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">Now <span data-current></span>; owes <span data-owes></span>. Enter 0 to remove credit.</p>
+        <div class="alert alert-warning py-2 small d-none" data-no-id>No ID on file: only 0 (no credit) can be saved until an ID is added.</div>
+        <label class="form-label" for="setLimitAmount">New credit limit (₱)</label>
+        <input type="number" step="0.01" min="0" class="form-control" id="setLimitAmount" name="amount" required>
+        <label class="form-label mt-3" for="setLimitNote">Note (optional)</label>
+        <input type="text" class="form-control" id="setLimitNote" name="note" maxlength="200" placeholder="e.g. Lowered after late payments">
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-primary">Save limit</button></div>
+    </form>
+  </div>
+</div>
+<script>
+  document.getElementById("setLimitModal").addEventListener("show.bs.modal", function (event) {
+    const b = event.relatedTarget, m = this;
+    m.querySelector("[data-set-limit-form]").action = b.dataset.setLimit;
+    m.querySelector("[data-name]").textContent = b.dataset.customerName;
+    m.querySelector("[data-current]").textContent = "₱" + Number(b.dataset.limit).toLocaleString("en-PH", {minimumFractionDigits: 2});
+    m.querySelector("[data-owes]").textContent = "₱" + b.dataset.owes;
+    m.querySelector("[data-no-id]").classList.toggle("d-none", !!b.dataset.hasId);
+    m.querySelector("#setLimitAmount").value = b.dataset.limit;
+    m.querySelector("#setLimitNote").value = "";
+  });
+</script>
+{% endif %}
+<p class="small text-muted mb-0">Credit remaining = credit limit − amount owed. "Near limit" means 80% or more of the limit is used. Oldest unpaid counts days since the oldest charge not yet covered by payments.</p>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends 'base/base_front.html' %}
+{% load static asset_tags %}
+
+{% block title %}Order Queue{% endblock %}
+
+{% block extra_css %}
+<style>
+  html, body { height: 100%; }
+  body { background: radial-gradient(circle at 20% 0%, #1d2b6b, #0b1238 70%); color: #fff; font-family: "Poppins", sans-serif; overflow: hidden; }
+  .qd { height: 100vh; display: flex; flex-direction: column; padding: 2vh 2.5vw; gap: 2vh; }
+  .qd-head { display: flex; align-items: center; justify-content: space-between; }
+  .qd-head img { height: 6vh; margin-right: 1vw; }
+  .qd-store { font-size: 3.4vh; font-weight: 700; }
+  .qd-clock { font-size: 4vh; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .qd-date { font-size: 1.8vh; opacity: .7; text-align: right; }
+  .qd-cols { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 1.5vw; min-height: 0; }
+  .qd-col { background: rgba(255,255,255,.06); border-radius: 2vh; padding: 2vh 1.5vw; display: flex; flex-direction: column; min-height: 0; }
+  .qd-col h2 { font-size: 3vh; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; margin: 0 0 1.5vh; display: flex; align-items: center; gap: .6vw; }
+  .qd-col h2 .dot { width: 1.6vh; height: 1.6vh; border-radius: 50%; }
+  .qd-serving h2 .dot { background: #2fd87a; box-shadow: 0 0 12px #2fd87a; animation: blink 1.2s infinite; }
+  .qd-waiting h2 .dot { background: #ffc145; }
+  .qd-done h2 .dot { background: #8ea2ff; }
+  .qd-list { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1.2vh; overflow: hidden; }
+  .qd-num { font-weight: 800; border-radius: 1.4vh; text-align: center; font-variant-numeric: tabular-nums; }
+  .qd-serving .qd-num { font-size: 11vh; line-height: 1.1; padding: 1vh 2vw; background: linear-gradient(135deg, #2fd87a, #12a457); color: #04200f; width: 100%; }
+  .qd-serving .qd-num + .qd-num { font-size: 6vh; }
+  .qd-waiting .qd-num { font-size: 5.2vh; padding: .6vh 1.2vw; background: rgba(255,193,69,.15); color: #ffd37a; min-width: 30%; }
+  .qd-done .qd-num { font-size: 4.4vh; padding: .5vh 1vw; background: rgba(142,162,255,.14); color: #c3ceff; min-width: 30%; }
+  .qd-empty { opacity: .45; font-size: 2.4vh; }
+  .qd-scan { display: flex; align-items: center; gap: .8vw; background: #fff; color: #012970; border-radius: 1.4vh; padding: .6vh .8vw .6vh .6vh; }
+  .qd-scan img { height: 9vh; width: 9vh; margin: 0; image-rendering: pixelated; }
+  .qd-scan b { display: block; font-size: 2.2vh; line-height: 1.2; }
+  .qd-scan span { font-size: 1.6vh; opacity: .75; }
+  .qd-foot { display: flex; justify-content: space-between; font-size: 2vh; opacity: .8; }
+  .qd-new { animation: pop .6s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  @keyframes blink { 50% { opacity: .35; } }
+  .qd-call { position: fixed; inset: 0; display: none; place-items: center; background: rgba(4, 10, 40, .88); z-index: 10; }
+  .qd-call.show { display: grid; animation: fadein .3s; }
+  .qd-call-box { text-align: center; }
+  .qd-call-box .label { font-size: 5vh; letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
+  .qd-call-box .num { font-size: 30vh; font-weight: 800; line-height: 1; color: #2fd87a; text-shadow: 0 0 40px rgba(47,216,122,.6); animation: pulse 1s ease-in-out 3; }
+  .qd-call-box .hint { font-size: 4vh; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  @keyframes fadein { from { opacity: 0; } }
+  .qd-start { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(4, 10, 40, .92); z-index: 20; cursor: pointer; text-align: center; }
+  .qd-start .bi { font-size: 12vh; }
+  /* With waiting-area videos: video on the left, the queue stacked on the right. */
+  .qd-video { grid-area: video; background: #000; border-radius: 2vh; overflow: hidden; position: relative; min-height: 0; }
+  .qd-video video, .qd-video iframe, .qd-video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; background: #000; }
+  .has-video .qd-cols { grid-template-columns: 1.9fr 1fr; grid-template-rows: 1.2fr 1fr .8fr;
+                        grid-template-areas: "video serving" "video waiting" "video done"; }
+  .has-video .qd-serving { grid-area: serving; } .has-video .qd-waiting { grid-area: waiting; } .has-video .qd-done { grid-area: done; }
+  .has-video .qd-col { padding: 1.4vh 1.2vw; }
+  .has-video .qd-col h2 { font-size: 2.2vh; margin-bottom: 1vh; }
+  .has-video .qd-serving .qd-num { font-size: 8vh; }
+  .has-video .qd-serving .qd-num + .qd-num { font-size: 4.5vh; width: auto; }
+  .has-video .qd-waiting .qd-num { font-size: 3.6vh; min-width: 22%; }
+  .has-video .qd-done .qd-num { font-size: 3vh; min-width: 22%; }
+  .qd-offline { position: fixed; top: 1vh; left: 50%; transform: translateX(-50%); background: #dc3545; padding: .4vh 1.2vw; border-radius: 2vh; font-size: 1.8vh; display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="qd{% if display_config.videos %} has-video{% endif %}">
+  <div class="qd-head">
+    <div class="d-flex align-items-center">
+      <img src="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/logo.png' %}{% endif %}" alt="">
+      <div><div class="qd-store">{{ store.name }}</div><div style="font-size: 1.9vh; opacity: .7">Order queue — pay at the counter</div></div>
+    </div>
+    <div class="d-flex align-items-center" style="gap: 2vw">
+      <div class="qd-scan"><img src="{% url 'shop:queue_qr' %}" alt="QR code to the Shop"><div><b>Scan to order</b><span>Use your phone camera</span></div></div>
+      <div><div class="qd-clock" id="qd-clock">--:--</div><div class="qd-date" id="qd-date"></div></div>
+    </div>
+  </div>
+
+  <div class="qd-cols">
+    {% if display_config.videos %}<section class="qd-video" id="qd-video" aria-label="Video"></section>{% endif %}
+    <section class="qd-col qd-serving"><h2><span class="dot"></span>Now serving</h2><div class="qd-list" id="qd-serving"></div></section>
+    <section class="qd-col qd-waiting"><h2><span class="dot"></span>Please wait</h2><div class="qd-list" id="qd-waiting"></div></section>
+    <section class="qd-col qd-done"><h2><span class="dot"></span>Paid — thank you</h2><div class="qd-list" id="qd-done"></div></section>
+  </div>
+
+  <div class="qd-foot">
+    <span><i class="bi bi-receipt"></i> Find your order number on your phone or printed slip.</span>
+    <span id="qd-count"></span>
+  </div>
+</div>
+
+<div class="qd-call" id="qd-call" aria-live="assertive">
+  <div class="qd-call-box">
+    <div class="label">Now serving</div>
+    <div class="num" id="qd-call-num">#000</div>
+    <div class="hint">Please proceed to the counter</div>
+  </div>
+</div>
+
+<div class="qd-start" id="qd-start" role="button" tabindex="0">
+  <div><i class="bi bi-display"></i><h1 class="mt-3">Start queue display</h1><p style="opacity: .8">Click once to go full screen and turn on the sound for called numbers.</p></div>
+</div>
+<div class="qd-offline" id="qd-offline"><i class="bi bi-wifi-off"></i> Reconnecting…</div>
+
+{{ display_config|json_script:"qd-config" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% versioned_static 'assets/js/queue_display.js' %}"></script>
+{% endblock %}

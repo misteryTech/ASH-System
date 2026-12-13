@@ -1,0 +1,33 @@
+{% extends 'base/base.html' %}
+
+{% block title %}{% if banner %}Edit Banner{% else %}Add Banner{% endif %}{% endblock %}
+{% block page_title %}Shop Page{% endblock %}
+{% block breadcrumb %}<a href="{% url 'store:shop_page' %}">Shop Page</a> / {% if banner %}Edit Banner{% else %}Add Banner{% endif %}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title">{% if banner %}Edit Banner{% else %}Add Banner{% endif %}</h5>
+        {% if banner %}<img src="{{ banner.image.url }}" alt="Current banner" class="img-fluid rounded border mb-3">{% endif %}
+        <form method="post" enctype="multipart/form-data" class="row g-3" novalidate>
+          {% csrf_token %}
+          {% include "store/_field.html" with field=form.image %}
+          {% include "store/_field.html" with field=form.title col="col-md-6" %}
+          {% include "store/_field.html" with field=form.subtitle col="col-md-6" %}
+          {% include "store/_field.html" with field=form.button_text col="col-md-4" %}
+          {% include "store/_field.html" with field=form.brand col="col-md-4" %}
+          {% include "store/_field.html" with field=form.link col="col-md-4" %}
+          {% include "store/_field.html" with field=form.sort_order col="col-md-3" %}
+          {% include "store/_field.html" with field=form.is_active col="col-md-9" %}
+          <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save banner</button>
+            <a href="{% url 'store:shop_page' %}" class="btn btn-outline-secondary">Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

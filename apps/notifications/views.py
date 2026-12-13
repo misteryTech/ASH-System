@@ -4,12 +4,17 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from apps.accounts.decorators import admin_required
+from apps.accounts.decorators import role_required
+from apps.accounts.models import User
 
 from .models import Notification
 
+# Owners monitor the business through the same feed as Administrators;
+# Inventory In-Charges receive the stock alerts.
+notifications_required = role_required(User.Roles.ADMIN, User.Roles.OWNER, User.Roles.INVENTORY, User.Roles.ACCOUNTING)
 
-@admin_required
+
+@notifications_required
 def notification_list(request):
     notifications = request.user.notifications.all()
     status = request.GET.get("status", "")
@@ -37,7 +42,7 @@ def notification_list(request):
     )
 
 
-@admin_required
+@notifications_required
 def notification_open(request, pk):
     """Mark one notification read and go to what it is about."""
     notification = get_object_or_404(Notification, pk=pk, recipient=request.user)
@@ -50,7 +55,7 @@ def notification_open(request, pk):
     return redirect("notifications:list")
 
 
-@admin_required
+@notifications_required
 def notification_mark_all_read(request):
     if request.method == "POST":
         updated = request.user.notifications.filter(is_read=False).update(is_read=True, read_at=timezone.now())

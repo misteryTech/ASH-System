@@ -1,0 +1,143 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Stock by Location{% endblock %}
+{% block page_title %}Inventory{% endblock %}
+{% block breadcrumb %}Stock by Location{% endblock %}
+
+{% block extra_css %}
+<style>
+  .lo-area { border-left: 4px solid #4154f1; }
+  .lo-area.is-store { border-left-color: #198754; }
+  .lo-area.is-stock-room { border-left-color: #fd7e14; }
+  .lo-area.is-none { border-left-color: #dc3545; }
+  .lo-area .num { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+  .lo-place-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .lo-place-head h5 { margin: 0; padding: 0; font-size: 1.05rem; }
+  .lo-place-head .area { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #6c7a91; font-weight: 700; }
+  .lo-share { height: .35rem; background: #eef1f7; border-radius: 1rem; overflow: hidden; min-width: 4rem; }
+  .lo-share > div { height: 100%; background: #4154f1; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p class="text-muted mb-3">Where the stock on hand is kept right now — the Store (selling floor) and the Stock Room. Read-only. Units come from each delivery's put-away location; what was fetched for each sale is in the <a href="{% url 'inventory:activity_log_list' %}">Inventory Activity Logs</a>.</p>
+
+<div class="row g-3 mb-3">
+  {% for a in area_cards %}
+  <div class="col-sm-6 col-xl-3">
+    <a class="card h-100 mb-0 lo-area {% if a.name == 'Store' %}is-store{% elif a.name == 'Stock Room' %}is-stock-room{% elif a.name == 'Not placed' %}is-none{% endif %} text-reset text-decoration-none"
+       href="?area={% if a.name == 'Not placed' %}__none__{% else %}{{ a.name|urlencode }}{% endif %}">
+      <div class="card-body pt-3">
+        <div class="text-muted small fw-semibold text-uppercase">{% if a.name == 'Not placed' %}<i class="bi bi-exclamation-triangle text-danger"></i> {% endif %}{{ a.name }}</div>
+        <div class="num">{{ a.units }} <small class="fs-6 text-muted fw-normal">units</small></div>
+        <div class="small text-muted">{{ a.products }} product{{ a.products|pluralize }}{% if a.name != 'Not placed' %} · {{ a.places }} location{{ a.places|pluralize }}{% endif %}</div>
+        {% if show_cost %}<div class="small mt-1">Value at cost: <strong>₱{{ a.value|floatformat:"2g" }}</strong></div>{% endif %}
+      </div>
+    </a>
+  </div>
+  {% empty %}
+  <div class="col-12"><div class="alert alert-info mb-0">No stock on hand yet.</div></div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2">
+      <div class="col-md-5">
+        <input type="search" name="q" class="form-control" placeholder="Search product, SKU or location" value="{{ query }}">
+      </div>
+      <div class="col-md-4">
+        <select name="area" class="form-select" aria-label="Area" onchange="this.form.submit()">
+          <option value="">All areas</option>
+          {% for name in all_areas %}<option value="{{ name }}" {% if area == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          <option value="__none__" {% if area == "__none__" %}selected{% endif %}>Not placed (no location)</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-search"></i> Filter</button>
+        {% if area or query %}<a href="{% url 'inventory:locations_overview' %}" class="btn btn-outline-secondary">Clear</a>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-xl-8">
+    {% for place in places %}
+    <div class="card">
+      <div class="card-body pt-3">
+        <div class="lo-place-head mb-2">
+          <div>
+            <div class="area">{% if place.id %}{{ place.area|default:"No area" }}{% else %}<span class="text-danger">Not placed</span>{% endif %}</div>
+            <h5 class="card-title"><i class="bi bi-geo-alt-fill {% if place.id %}text-primary{% else %}text-danger{% endif %} me-1"></i>{{ place.name }}</h5>
+          </div>
+          <div class="text-end">
+            <span class="badge bg-primary fs-6">{{ place.units }} units</span>
+            {% if show_cost %}<div class="small text-muted mt-1">₱{{ place.value|floatformat:"2g" }} at cost</div>{% endif %}
+          </div>
+        </div>
+        {% if not place.id %}<div class="alert alert-warning py-2 small">This stock has no location yet. Set one when receiving stock, or on the batch.</div>{% endif %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="text-end">Units here</th>
+                <th style="width: 22%;">Share of its stock</th>
+                <th class="text-end">Total on hand</th>
+                {% if show_cost %}<th class="text-end">Value at cost</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in place.products %}
+              <tr>
+                <td>
+                  <a href="{% url 'inventory:product_detail' item.id %}">{{ item.name }}</a>
+                  <div class="small text-muted"><code>{{ item.sku }}</code>{% if item.batches > 1 %} · {{ item.batches }} deliveries{% endif %}</div>
+                </td>
+                <td class="text-end fw-semibold">{{ item.units }}</td>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="lo-share flex-grow-1"><div style="width: {% widthratio item.units item.total_on_hand 100 %}%"></div></div>
+                    <span class="small text-muted">{% widthratio item.units item.total_on_hand 100 %}%</span>
+                  </div>
+                </td>
+                <td class="text-end">{{ item.total_on_hand }}{% if item.low %} <span class="badge bg-warning text-dark">Low</span>{% endif %}</td>
+                {% if show_cost %}<td class="text-end text-nowrap">₱{{ item.value|floatformat:"2g" }}</td>{% endif %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="card"><div class="card-body py-4 text-center text-muted">No stock matches these filters.</div></div>
+    {% endfor %}
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-body pt-3">
+        <h5 class="card-title"><i class="bi bi-box-arrow-right me-1"></i>Recently Fetched</h5>
+        <p class="small text-muted">The latest units taken out for sales and other movements, and where they came from.</p>
+        <ul class="list-group list-group-flush">
+          {% for c in recent_fetches %}
+          <li class="list-group-item px-0">
+            <div class="d-flex justify-content-between gap-2">
+              <a href="{% url 'inventory:product_detail' c.product_id %}" class="fw-semibold text-truncate">{{ c.product.name }}</a>
+              <span class="text-danger fw-semibold text-nowrap">−{{ c.quantity }}</span>
+            </div>
+            <div class="small"><i class="bi bi-geo-alt text-danger"></i> {{ c.location_name }}</div>
+            <div class="small text-muted">{{ c.get_movement_type_display }}{% if c.reference %} · {{ c.reference }}{% endif %} · {{ c.created_at|date:"M j, g:i A" }}{% if c.created_by %} · {{ c.created_by }}{% endif %}</div>
+          </li>
+          {% empty %}
+          <li class="list-group-item px-0 text-muted small">Nothing fetched yet.</li>
+          {% endfor %}
+        </ul>
+        <a href="{% url 'inventory:activity_log_list' %}?q=Fetched+from" class="btn btn-sm btn-outline-secondary mt-2">See all in Activity Logs</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

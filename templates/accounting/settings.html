@@ -1,0 +1,48 @@
+{% extends 'base/base.html' %}
+{% block title %}Accounting Settings{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Accounting Settings{% endblock %}
+
+{% block content %}
+<form method="post">
+  {% csrf_token %}
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <div class="card h-100 mb-0">
+        <div class="card-body pt-3">
+          <h5 class="card-title">Account mapping</h5>
+          <p class="text-muted small">Which account each automatic posting uses. Changes apply to new postings only; entries already posted stay as they are.</p>
+          <div class="row g-3">
+            {% for field in mapping %}
+            {% include "sales/includes/field.html" with field=field col="col-md-6" %}
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-5">
+      <div class="card mb-3">
+        <div class="card-body pt-3">
+          <h5 class="card-title">VAT</h5>
+          <div class="form-check form-switch mb-2">{{ form.vat_registered }}<label class="form-check-label" for="{{ form.vat_registered.id_for_label }}">{{ form.vat_registered.label }}</label></div>
+          <div class="form-text mb-3">{{ form.vat_registered.help_text }} Off: no VAT is posted.</div>
+          <div class="row">{% include "sales/includes/field.html" with field=form.vat_rate col="col-md-6" suffix="%" %}</div>
+        </div>
+      </div>
+      <div class="card mb-0">
+        <div class="card-body pt-3">
+          <h5 class="card-title">Alerts</h5>
+          <div class="row g-3">
+            {% include "sales/includes/field.html" with field=form.cash_over_short_alert col="col-12" prefix="₱" help=form.cash_over_short_alert.help_text %}
+            {% include "sales/includes/field.html" with field=form.bill_due_alert_days col="col-12" help=form.bill_due_alert_days.help_text %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mt-3 d-flex gap-2">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save Settings</button>
+    <a href="{% url 'accounting:account_list' %}" class="btn btn-outline-secondary">Chart of Accounts</a>
+  </div>
+</form>
+{% endblock %}

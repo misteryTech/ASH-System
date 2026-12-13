@@ -1,0 +1,108 @@
+{% extends 'base/base.html' %}
+{% load asset_tags %}
+
+{% block title %}Store Credit{% endblock %}
+{% block page_title %}Sales{% endblock %}
+{% block breadcrumb %}Store Credit{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-1">
+  <div class="col-md-4">
+    <div class="card h-100 mb-0"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Total owed by customers</div>
+      <div class="fs-3 fw-bold text-danger">₱{{ totals.owed|default:0|floatformat:"2g" }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100 mb-0"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Total credit limits given</div>
+      <div class="fs-3 fw-bold">₱{{ totals.limit|default:0|floatformat:"2g" }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100 mb-0"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Customers with credit</div>
+      <div class="fs-3 fw-bold">{{ customers|length }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-6">
+        <input type="search" name="q" class="form-control" placeholder="Search name, phone or ID no." value="{{ query }}">
+      </div>
+      <div class="col-md-3">
+        <div class="form-check form-switch mt-2">
+          <input class="form-check-input" type="checkbox" name="owing" value="1" id="owingOnly" {% if owing_only %}checked{% endif %} onchange="this.form.submit()">
+          <label class="form-check-label" for="owingOnly">With a balance only</label>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-search"></i> Search</button>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Customer</th><th>Phone</th><th>ID</th>
+            <th class="text-end">Limit</th><th class="text-end">Owes</th><th class="text-end">Available</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in customers %}
+          <tr data-detail-title="{{ c.name }}">
+            <td class="fw-semibold"><a href="#" class="credit-history-link" title="Show payment history" data-credit-history="{% url 'sales:credit_history' c.pk %}" data-customer-name="{{ c.name }}" data-log-url="{% url 'sales:customer_log' c.pk %}"{% if c.credit_balance %} data-pay-target="#creditPaymentModal{{ c.pk }}"{% endif %}>{{ c.name }}</a>{% if not c.is_active %} <span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+            <td>{{ c.phone|default:"—" }}</td>
+            <td class="small">{% if c.has_id_on_file %}{{ c.get_id_type_display }}<div class="text-muted">{{ c.id_number }}</div>{% else %}<span class="text-danger">No ID</span>{% endif %}</td>
+            <td class="text-end text-nowrap">₱{{ c.credit_limit|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap {% if c.credit_balance %}text-danger fw-semibold{% endif %}">₱{{ c.credit_balance|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap text-success">₱{{ c.credit_available|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap">
+              {% if c.credit_balance %}
+              <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#creditPaymentModal{{ c.pk }}"><i class="bi bi-cash-coin"></i> Payment</button>
+              {% endif %}
+              <button type="button" class="btn btn-sm btn-outline-secondary" title="Payment history" data-credit-history="{% url 'sales:credit_history' c.pk %}" data-customer-name="{{ c.name }}" data-log-url="{% url 'sales:customer_log' c.pk %}"{% if c.credit_balance %} data-pay-target="#creditPaymentModal{{ c.pk }}"{% endif %}><i class="bi bi-clock-history"></i></button>
+              {% if can_manage_customers %}
+              <a href="{% url 'sales:customer_edit' c.pk %}" class="btn btn-sm btn-outline-primary" title="Customer details and credit history"><i class="bi bi-person-lines-fill"></i></a>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No customers have store credit yet. Set a credit limit on a customer's page.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% for c in customers %}{% if c.credit_balance %}
+{% include "sales/includes/credit_payment_modal.html" with target=c modal_suffix=c.pk %}
+{% endif %}{% endfor %}
+
+<div class="modal fade" id="creditHistoryModal" tabindex="-1" aria-labelledby="creditHistoryTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="creditHistoryTitle"><i class="bi bi-clock-history me-1"></i>Payment history · <span data-ch-name></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" data-ch-body></div>
+      <div class="modal-footer">
+        <a href="#" class="btn btn-outline-secondary me-auto" data-ch-log><i class="bi bi-list-ul"></i> Full customer log</a>
+        <button type="button" class="btn btn-success d-none" data-ch-pay data-bs-toggle="modal"><i class="bi bi-cash-coin"></i> Receive payment</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% versioned_static 'assets/js/credit_history.js' %}"></script>
+{% endblock %}

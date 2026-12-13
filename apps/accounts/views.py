@@ -2,8 +2,10 @@ from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.notifications import services as notify
 
@@ -17,7 +19,8 @@ from .forms import (
     UserEditForm,
     UserPasswordChangeForm,
 )
-from .models import PasswordResetRequest, User
+from .models import PasswordResetRequest, RolePermission, User
+from .permissions import DESCRIPTIONS, EDITABLE_ROLES, Permission, role_permission_map, with_implied
 
 
 def login_view(request):
@@ -33,7 +36,12 @@ def login_view(request):
                 request.session.set_expiry(0)
             messages.success(request, f"Welcome back, {user.get_full_name() or user.username}!")
             next_url = request.POST.get("next") or request.GET.get("next")
-            return redirect(next_url or "dashboard:index")
+            # Only follow `next` to this site, never to an outside address.
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+            ):
+                return redirect(next_url)
+            return redirect("dashboard:index")
         errors = form.non_field_errors()
         messages.error(request, errors[0] if errors else "Invalid username/email or password.")
     else:
@@ -200,6 +208,90 @@ def user_toggle_status_view(request, pk):
     status = "activated" if user_obj.is_active else "deactivated"
     messages.success(request, f"User '{user_obj.username}' has been {status} successfully.")
     return redirect("accounts:user_detail", pk=pk)
+
+
+# ---------- Staff Directory & Roles & Permissions ----------
+
+
+@admin_required
+def staff_directory_view(request):
+    """Every registered staff member, grouped by role."""
+    granted = role_permission_map()
+    users = list(User.objects.order_by("first_name", "last_name", "username"))
+    groups = []
+    for role, label in User.Roles.choices:
+        members = [u for u in users if u.role == role]
+        if role == User.Roles.ADMIN:
+            access = ["Full access to everything"]
+        else:
+            access = [Permission(p).label for p in Permission.values if role in granted.get(p, set())]
+        groups.append(
+            {
+                "role": role,
+                "label": label,
+                "members": members,
+                "active_count": sum(u.is_active for u in members),
+                "access": access,
+            }
+        )
+    return render(
+        request,
+        "users/staff_directory.html",
+        {
+            "groups": groups,
+            "total": len(users),
+            "total_active": sum(u.is_active for u in users),
+        },
+    )
+
+
+@admin_required
+def role_permissions_view(request):
+    current = {
+        (role, perm) for perm, roles in role_permission_map().items() for role in roles if role in EDITABLE_ROLES
+    }
+
+    if request.method == "POST":
+        wanted = with_implied(
+            {
+                (role, perm)
+                for role in EDITABLE_ROLES
+                for perm in Permission.values
+                if request.POST.get(f"{role}:{perm}")
+            }
+        )
+        added, removed = wanted - current, current - wanted
+        if added or removed:
+            with transaction.atomic():
+                for role, perm in removed:
+                    RolePermission.objects.filter(role=role, permission=perm).delete()
+                RolePermission.objects.bulk_create(
+                    [RolePermission(role=role, permission=perm) for role, perm in added]
+                )
+                notify.role_permissions_changed(request.user, added, removed)
+            messages.success(request, "Role permissions saved. They apply right away.")
+        else:
+            messages.info(request, "No changes to save.")
+        return redirect("accounts:role_permissions")
+
+    role_labels = dict(User.Roles.choices)
+    rows = [
+        {
+            "key": perm,
+            "label": label,
+            "description": DESCRIPTIONS[perm],
+            "cells": [
+                {"role": role, "name": f"{role}:{perm}", "checked": (role, perm) in current}
+                for role in EDITABLE_ROLES
+            ],
+        }
+        for perm, label in Permission.choices
+    ]
+    return render(
+        request,
+        "users/role_permissions.html",
+        {"rows": rows, "roles": [(role, role_labels[role]) for role in EDITABLE_ROLES]},
+    )
 
 
 # ---------- Password reset requests ----------

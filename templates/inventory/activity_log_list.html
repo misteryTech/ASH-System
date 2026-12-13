@@ -170,7 +170,7 @@
       </div>
       <!-- Row 2: search fills the space, buttons sit on the same line, same height -->
       <div class="col">
-        <label class="form-label small mb-1">Product (name, SKU, barcode, part/OEM #)</label>
+        <label class="form-label small mb-1">Product (name, SKU, barcode, part/OEM #) or location</label>
         <input type="text" name="q" class="form-control form-control-sm" value="{{ query }}" placeholder="Search product...">
       </div>
       <div class="col-auto d-flex gap-2">
@@ -234,7 +234,15 @@
         </thead>
         <tbody>
           {% for log in page_obj %}
-          <tr>
+          <tr data-detail-title="{{ log.get_action_display }} — {{ log.product_name_snapshot|default:'activity' }}">
+            <template class="row-details">
+              {% if log.quantity_before is not None %}<dt>Stock before → after</dt><dd>{{ log.quantity_before }} → {{ log.quantity_after|default:"—" }}</dd>{% endif %}
+              {% if log.field_name %}<dt>Field changed</dt><dd>{{ log.field_name }}: {{ log.previous_value|default:"—" }} → {{ log.new_value|default:"—" }}</dd>{% endif %}
+              {% if log.reference_id %}<dt>Reference</dt><dd>{{ log.reference_type }} {{ log.reference_id }}</dd>{% endif %}
+              <dt>Remarks</dt><dd>{{ log.remarks|default:"—"|linebreaksbr }}</dd>
+              <dt>Logged at</dt><dd>{{ log.created_at|date:"M j, Y g:i:s A" }}</dd>
+              <dt>IP address</dt><dd>{{ log.ip_address|default:"—" }}</dd>
+            </template>
             <td class="text-nowrap">
               {{ log.effective_date|date:"M j, Y" }}
               {% if log.activity_date %}
@@ -243,7 +251,7 @@
               <br><span class="text-muted small">{{ log.created_at|date:"g:i A" }}</span>
               {% endif %}
             </td>
-            <td class="text-nowrap">{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
+            <td class="text-nowrap">{{ log.user|default:"—" }}</td>
             <td class="text-nowrap"><span class="badge bg-primary">{{ log.get_action_display }}</span></td>
             <td>
               {% if log.product %}

@@ -1,0 +1,142 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Counter Orders{% endblock %}
+{% block page_title %}Counter Orders{% endblock %}
+{% block breadcrumb %}Counter Orders{% endblock %}
+
+{% block extra_css %}
+<style>
+  .co-number { font-size: 1.8rem; font-weight: 800; color: #012970; letter-spacing: .05em; }
+  .co-card { border-left: 4px solid #ffc107; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <span class="fs-5 fw-semibold">{{ waiting|length }} order{{ waiting|length|pluralize }} waiting</span>
+    <div class="small text-muted">Customers send these from the Shop page (<a href="{% url 'shop:home' %}" target="_blank" rel="noopener">open the Shop</a>). Ask for the order number, check the items with the customer, then <strong>Verify &amp; charge</strong> to take payment at the POS. <span class="text-success"><i class="bi bi-broadcast"></i> Live</span> — new orders appear within seconds.</div>
+    <div class="badge bg-danger d-none mt-1" id="co-new">Orders changed — finish what you are typing to see them</div>
+  </div>
+  <form method="get" class="d-flex gap-2">
+    <input type="search" name="q" class="form-control" placeholder="Scan slip, or order no., name, phone" autofocus value="{{ query }}" aria-label="Find an order">
+    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i></button>
+  </form>
+</div>
+
+<div class="row g-3">
+  {% for o in waiting %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card co-card h-100 mb-0">
+      <div class="card-body pt-3 d-flex flex-column">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <div class="co-number">#{{ o.code }}</div>
+            {% if o.serving_by_name %}<span class="badge bg-info text-dark"><i class="bi bi-person-check"></i> Opened by {{ o.serving_by_name }}</span>{% endif %}
+          </div>
+          <div class="text-end small text-muted">{{ o.created_at|date:"g:i A" }}<div>{{ o.created_at|timesince }} ago</div></div>
+        </div>
+        <div class="small mb-2">
+          {% if o.customer_name or o.customer_phone %}<i class="bi bi-person"></i> {{ o.customer_name|default:"—" }}{% if o.customer_phone %} · {{ o.customer_phone }}{% endif %}{% else %}<span class="text-muted">No name given</span>{% endif %}
+          {% if o.note %}<div class="fst-italic text-muted">“{{ o.note }}”</div>{% endif %}
+        </div>
+        <table class="table table-sm mb-2" data-no-details>
+          <tbody>
+            {% for item in o.items.all %}
+            <tr><td class="small">{{ item.quantity }} × {{ item.product_name }}</td><td class="small text-end text-nowrap">₱{{ item.line_total|floatformat:"2g" }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr class="fw-bold"><td>Total ({{ o.item_count }})</td><td class="text-end">₱{{ o.total|floatformat:"2g" }}</td></tr></tfoot>
+        </table>
+        {% if o.problems %}
+        <div class="alert alert-warning py-1 px-2 small"><i class="bi bi-exclamation-triangle me-1"></i>{{ o.problems|join:"; " }}</div>
+        {% endif %}
+        <div class="mt-auto d-flex gap-2">
+          <form method="post" action="{% url 'sales:counter_order_call' o.pk %}">{% csrf_token %}
+            <button type="submit" class="btn btn-outline-primary" title="Show and announce this number on the queue display"><i class="bi bi-megaphone"></i> {% if o.serving_at %}Call again{% else %}Call{% endif %}</button>
+          </form>
+          <a href="{% url 'sales:pos' %}?order={{ o.pk }}" class="btn btn-success flex-grow-1"><i class="bi bi-cash-coin me-1"></i>Verify &amp; charge</a>
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelOrder{{ o.pk }}" title="Cancel order"><i class="bi bi-x-lg"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal fade" id="cancelOrder{{ o.pk }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form method="post" action="{% url 'sales:counter_order_cancel' o.pk %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title">Cancel order #{{ o.code }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+          <label class="form-label" for="cancelReason{{ o.pk }}">Reason (the customer sees it)</label>
+          <input type="text" class="form-control" id="cancelReason{{ o.pk }}" name="reason" maxlength="255" required placeholder="e.g. Customer did not come to the counter">
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-danger">Cancel order</button></div>
+      </form>
+    </div>
+  </div>
+  {% empty %}
+  <div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5"><i class="bi bi-inbox fs-1 d-block mb-2"></i>No orders waiting{% if query %} for “{{ query }}”{% endif %}.</div></div></div>
+  {% endfor %}
+</div>
+
+{% if done %}
+<div class="card mt-3">
+  <div class="card-body pt-3">
+    <h5 class="card-title">Handled today</h5>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Order</th><th>Customer</th><th class="text-end">Order total</th><th>Result</th><th>By</th><th>Time</th></tr></thead>
+        <tbody>
+          {% for o in done %}
+          <tr>
+            <td class="fw-semibold">#{{ o.code }}</td>
+            <td class="small">{{ o.customer_name|default:"—" }}</td>
+            <td class="text-end">₱{{ o.total|floatformat:"2g" }}</td>
+            <td class="small">
+              {% if o.status == "PAID" %}<span class="badge bg-success">Paid</span>
+                {% if o.sale %}{% if can_see_receipts or o.sale.cashier_id == request.user.pk %}<a href="{% url 'sales:receipt' o.sale.pk %}">{{ o.sale.receipt_number }}</a>{% else %}{{ o.sale.receipt_number }}{% endif %} · ₱{{ o.sale.total|floatformat:"2g" }}{% endif %}
+              {% else %}<span class="badge bg-secondary">{{ o.get_status_display }}</span> {{ o.cancel_reason }}{% endif %}
+            </td>
+            <td class="small">{{ o.handled_by_name|default:"—" }}</td>
+            <td class="small text-nowrap">{{ o.handled_at|date:"g:i A" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{{ live_state|json_script:"co-state" }}
+<script>
+  // Live: new orders, and orders another cashier took or finished, show within seconds.
+  // The page reloads only when something changed and the cashier is not typing or in a dialog.
+  (function () {
+    var initial = JSON.parse(document.getElementById("co-state").textContent);
+    if (initial === null) return; // a search is shown: no live reloads
+    var known = JSON.stringify(initial);
+    var changed = false;
+    function busy() {
+      var a = document.activeElement;
+      return document.querySelector(".modal.show") || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value);
+    }
+    function check() {
+      if (document.hidden) return;
+      if (changed) { if (!busy()) location.reload(); return; }
+      fetch("{% url 'sales:counter_orders_state' %}", { cache: "no-store", credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (state) {
+          if (!state || JSON.stringify(state.waiting) === known) return;
+          changed = true;
+          if (!busy()) location.reload();
+          else document.getElementById("co-new").classList.remove("d-none");
+        })
+        .catch(function () {});
+    }
+    setInterval(check, 5000);
+  })();
+</script>
+{% endblock %}

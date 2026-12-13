@@ -1,0 +1,175 @@
+{% extends 'base/base.html' %}
+
+{% block title %}{% if customer %}{{ customer.name }} · Log{% else %}Customer Logs{% endif %}{% endblock %}
+{% block page_title %}Customer Logs{% endblock %}
+{% block breadcrumb %}{% if customer %}<a href="{% url 'sales:customer_logs' %}">Customer Logs</a> / {{ customer.name }}{% else %}Customer Logs{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .log-stat .label { color: #6c7a91; font-size: .78rem; }
+  .log-stat .value { font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+  .log-changes { margin: .25rem 0 0; padding-left: 1rem; font-size: .8rem; color: #6c7a91; }
+  .log-changes del { color: #b02a37; }
+  .log-changes ins { color: #146c43; text-decoration: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if customer %}
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <h5 class="card-title pb-1 mb-0">
+          {{ customer.name }}
+          {% if customer.is_vip %}<span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill"></i> VIP {{ customer.discount_percent|floatformat:"-2" }}% off</span>{% endif %}
+          {% if not customer.is_active %}<span class="badge bg-secondary ms-1">Inactive</span>{% endif %}
+        </h5>
+        <div class="text-muted small">
+          {{ customer.phone|default:"No phone" }}
+          · {% if customer.has_id_on_file %}{{ customer.get_id_type_display }} {{ customer.id_number }}{% else %}No ID on file{% endif %}
+          · Registered {{ customer.created_at|date:"M d, Y" }}
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        {% if can_take_payment and customer.credit_balance > 0 %}
+        <a href="{% url 'sales:credit_list' %}?q={{ customer.name|urlencode }}" class="btn btn-sm btn-success"><i class="bi bi-cash"></i> Receive payment</a>
+        {% endif %}
+        {% if can_manage_customers %}
+        <a href="{% url 'sales:customer_edit' customer.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> Edit customer</a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="row text-center mt-3 g-2">
+      <div class="col-6 col-md-3 log-stat"><div class="label">Credit limit</div><div class="value">₱{{ customer.credit_limit|floatformat:"2g" }}</div></div>
+      <div class="col-6 col-md-3 log-stat"><div class="label">Owes</div><div class="value {% if customer.credit_balance > 0 %}text-danger{% endif %}">₱{{ customer.credit_balance|floatformat:"2g" }}</div></div>
+      <div class="col-6 col-md-3 log-stat"><div class="label">Credit remaining</div><div class="value {% if customer.credit_balance > customer.credit_limit %}text-danger{% else %}text-success{% endif %}">₱{{ customer.credit_available|floatformat:"2g" }}</div></div>
+      <div class="col-6 col-md-3 log-stat"><div class="label">Oldest unpaid</div><div class="value {% if unpaid.oldest_days > 30 %}text-danger{% endif %}">{% if unpaid %}{{ unpaid.oldest_days }} day{{ unpaid.oldest_days|pluralize }}{% else %}—{% endif %}</div></div>
+    </div>
+    {% if unpaid %}
+    <div class="mt-3">
+      <h6 class="small text-uppercase text-muted fw-bold mb-2">
+        Unpaid charges
+        {% if unpaid.oldest_days > 30 %}<span class="badge bg-danger ms-1">Overdue — unpaid over 30 days</span>{% endif %}
+      </h6>
+      <table class="table table-sm align-middle mb-0" data-no-details>
+        <thead class="table-light"><tr><th>Charge</th><th>Date</th><th class="text-end">Age</th><th class="text-end">Still unpaid</th></tr></thead>
+        <tbody>
+          {% for c in unpaid.charges %}
+          <tr class="{% if c.days > 30 %}table-danger{% endif %}">
+            <td>{{ c.label }}</td>
+            <td class="small">{{ c.date|date:"M d, Y" }}</td>
+            <td class="text-end">{{ c.days }} day{{ c.days|pluralize }}</td>
+            <td class="text-end fw-semibold">₱{{ c.amount|floatformat:"2g" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="small text-muted mt-1">Payments are applied to the oldest charges first.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 mb-3 align-items-end">
+      {% if not customer %}
+      <div class="col-md-3">
+        <label class="form-label small text-muted mb-1" for="log-q">Customer</label>
+        <input type="search" id="log-q" name="q" class="form-control" placeholder="Name or phone" value="{{ query }}">
+      </div>
+      {% endif %}
+      <div class="col-md-{% if customer %}4{% else %}3{% endif %}">
+        <label class="form-label small text-muted mb-1" for="log-type">Show</label>
+        <select id="log-type" name="type" class="form-select">
+          <option value="">All events</option>
+          {% for value, label in kinds %}<option value="{{ value }}" {% if kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1" for="log-from">From</label>
+        <input type="date" id="log-from" name="date_from" class="form-control" value="{{ date_from|date:'Y-m-d' }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1" for="log-to">To</label>
+        <input type="date" id="log-to" name="date_to" class="form-control" value="{{ date_to|date:'Y-m-d' }}">
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel"></i> Filter</button>
+      </div>
+    </form>
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div class="small text-muted">
+        <i class="bi bi-calendar3"></i> {{ period }}
+        · {{ summary.events }} event{{ summary.events|pluralize }}
+        · <span class="text-danger">₱{{ summary.charged|floatformat:"2g" }} charged on credit</span>
+        · <span class="text-success">₱{{ summary.paid|floatformat:"2g" }} paid</span>
+        · ₱{{ summary.bought|floatformat:"2g" }} other purchases
+        · {{ summary.profile }} profile change{{ summary.profile|pluralize }}
+      </div>
+      <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary" href="?{{ querystring }}{% if querystring %}&{% endif %}export=csv"><i class="bi bi-filetype-csv"></i> CSV</a>
+        <a class="btn btn-outline-secondary" href="?{{ querystring }}{% if querystring %}&{% endif %}export=xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Date</th>
+            {% if not customer %}<th>Customer</th>{% endif %}
+            <th>Event</th>
+            <th>Details</th>
+            <th class="text-end">Amount</th>
+            <th class="text-end">Balance after</th>
+            <th>By</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in page_obj %}
+          <tr>
+            <td class="text-nowrap small">{{ row.at|date:"M d, Y" }}<div class="text-muted">{{ row.at|date:"g:i A" }}</div></td>
+            {% if not customer %}
+            <td class="fw-semibold"><a href="{% url 'sales:customer_log' row.customer.pk %}">{{ row.customer.name }}</a></td>
+            {% endif %}
+            <td><span class="badge bg-{{ row.badge }}">{{ row.label }}</span></td>
+            <td>
+              {{ row.text }}
+              {% if row.sale %}
+              · {% if can_see_receipts %}<a href="{% url 'sales:receipt' row.sale.pk %}">{{ row.sale.receipt_number }}</a>{% else %}{{ row.sale.receipt_number }}{% endif %}
+              {% endif %}
+              {% if row.changes %}
+              <ul class="log-changes">
+                {% for c in row.changes %}<li>{{ c.field }}: <del>{{ c.old }}</del> → <ins>{{ c.new }}</ins></li>{% endfor %}
+              </ul>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap {% if row.sign == '+' %}text-danger{% elif row.sign == '−' %}text-success{% endif %}">
+              {% if row.amount is not None %}{{ row.sign }}₱{{ row.amount|floatformat:"2g" }}{% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            <td class="text-end text-nowrap">{% if row.balance is not None %}₱{{ row.balance|floatformat:"2g" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td class="small">{{ row.by|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="{% if customer %}6{% else %}7{% endif %}" class="text-center text-muted py-4">Nothing logged{% if date_from or date_to %} in this period{% endif %}.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

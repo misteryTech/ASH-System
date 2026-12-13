@@ -11,6 +11,7 @@ class User(AbstractUser):
     class Roles(models.TextChoices):
         ADMIN = "ADMIN", "Administrator"
         OWNER = "OWNER", "Owner"
+        CEO = "CEO", "CEO"
         INVENTORY = "INVENTORY", "Inventory In-Charge"
         CASHIER = "CASHIER", "Cashier"
         ACCOUNTING = "ACCOUNTING", "Accounting In-Charge"
@@ -57,6 +58,15 @@ class User(AbstractUser):
         return self.role == self.Roles.OWNER
 
     @property
+    def is_ceo(self):
+        return self.role == self.Roles.CEO
+
+    @property
+    def is_business_viewer(self):
+        """Owner or CEO: read-only access to the business reports."""
+        return self.role in (self.Roles.OWNER, self.Roles.CEO)
+
+    @property
     def is_inventory_incharge(self):
         return self.role == self.Roles.INVENTORY
 
@@ -67,6 +77,46 @@ class User(AbstractUser):
     @property
     def is_accounting_incharge(self):
         return self.role == self.Roles.ACCOUNTING
+
+
+class RolePermission(models.Model):
+    """One row = the role may use that part of the system. Edited by
+    Administrators on the Roles & Permissions page. The Administrator role
+    is not stored here: it always has every permission."""
+
+    class Permission(models.TextChoices):
+        PRODUCTS_VIEW = "products_view", "View products"
+        INVENTORY_MANAGE = "inventory_manage", "Manage inventory"
+        INCOMING_STOCK_VIEW = "incoming_stock_view", "Incoming stock"
+        COST_MONITOR_VIEW = "cost_monitor_view", "Cost Monitor"
+        ACTIVITY_LOG_VIEW = "activity_log_view", "Activity logs"
+        POS_SELL = "pos_sell", "Sell (POS)"
+        SALES_VIEW = "sales_view", "Sales history"
+        POS_DISCOUNT = "pos_discount", "Give discounts"
+        CUSTOMERS_MANAGE = "customers_manage", "Register customers"
+        CUSTOMERS_VIP = "customers_vip", "Set VIP discounts"
+        CUSTOMERS_CREDIT = "customers_credit", "Set credit limits"
+        CREDIT_REQUEST = "credit_request", "Request credit limits"
+        CREDIT_PAYMENTS = "credit_payments", "Receive credit payments"
+        FIN_REPORTS_VIEW = "fin_reports_view", "View financial reports"
+        EXPENSES_RECORD = "expenses_record", "Record expenses"
+        PAYABLES_MANAGE = "payables_manage", "Manage payables"
+        CASH_CLOSING_OWN = "cash_closing_own", "Cash closing (own drawer)"
+        CASH_CLOSING_ALL = "cash_closing_all", "Cash closing (all cashiers)"
+        JOURNAL_MANUAL = "journal_manual", "Manual journal entries"
+        ACCOUNTING_SETUP = "accounting_setup", "Chart of accounts & periods"
+
+    role = models.CharField(max_length=20, choices=User.Roles.choices)
+    permission = models.CharField(max_length=40, choices=Permission.choices)
+
+    class Meta:
+        ordering = ["role", "permission"]
+        constraints = [
+            models.UniqueConstraint(fields=["role", "permission"], name="uniq_role_permission"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_role_display()}: {self.get_permission_display()}"
 
 
 class PasswordResetRequest(models.Model):

@@ -92,6 +92,34 @@ class Manufacturer(TimeStampedModel):
             raise ValidationError({"name": "A manufacturer with this name already exists."})
 
 
+class StorageLocation(TimeStampedModel):
+    """Where stock is kept, e.g. area "Front Store", name "Shelf A-1".
+    A product has a usual location; each delivery (batch) records where it
+    was put away."""
+
+    name = models.CharField("Location", max_length=100, help_text="e.g. Shelf A-1, Rack 3 Bin 2, Cabinet B")
+    area = models.CharField(max_length=100, blank=True, help_text="Optional, e.g. Front Store, Warehouse, Stock Room")
+    normalized_name = models.CharField(max_length=210, unique=True, editable=False)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["area", "name"]
+        verbose_name = "Location"
+
+    def __str__(self):
+        return f"{self.area} · {self.name}" if self.area else self.name
+
+    def clean(self):
+        self.name = " ".join((self.name or "").split())
+        self.area = " ".join((self.area or "").split())
+        if not self.name:
+            raise ValidationError({"name": "Location name is required."})
+        self.normalized_name = normalize_name(f"{self.area}|{self.name}")
+        if StorageLocation.objects.filter(normalized_name=self.normalized_name).exclude(pk=self.pk).exists():
+            raise ValidationError({"name": "This location already exists in that area."})
+
+
 class Supplier(TimeStampedModel):
     name = models.CharField(max_length=150)
     normalized_name = models.CharField(max_length=150, unique=True, editable=False)
@@ -217,13 +245,20 @@ class Product(TimeStampedModel):
     # consumption) — never edit it directly.
     quantity_on_hand = models.PositiveIntegerField(default=0)
     reorder_level = models.PositiveIntegerField(default=0)
+    # Usual place the item is kept, so staff can find it.
+    location = models.ForeignKey(
+        "StorageLocation", on_delete=models.SET_NULL, null=True, blank=True, related_name="products",
+        help_text="Where this item is usually kept.",
+    )
 
     is_active = models.BooleanField(default=True)
+    # blank=True: full_clean() runs on every save, and these become NULL when
+    # the user is deleted — that must not make the product uneditable.
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     updated_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
 
     class Meta:
@@ -421,6 +456,10 @@ class StockBatch(models.Model):
     previous_unit_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     date_received = models.DateField()
     expiry_date = models.DateField(null=True, blank=True)
+    # Where this delivery was put away.
+    location = models.ForeignKey(
+        StorageLocation, on_delete=models.SET_NULL, null=True, blank=True, related_name="batches"
+    )
     remarks = models.TextField(blank=True)
     is_opening_balance = models.BooleanField(default=False)
     received_by = models.ForeignKey(
@@ -542,6 +581,9 @@ class BatchConsumption(models.Model):
     movement_type = models.CharField(max_length=20, choices=MovementType.choices)
     reference = models.CharField(max_length=100, blank=True)
     remarks = models.TextField(blank=True)
+    # Where the units were fetched from: the batch's location at that moment
+    # (kept as text, so it still reads right if the location is renamed later).
+    location_name = models.CharField("Fetched from", max_length=210, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )

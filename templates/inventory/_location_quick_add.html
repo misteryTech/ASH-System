@@ -1,0 +1,28 @@
+{# "+ New location" window, used by the product form and Receive Stock. #}
+{% load location_tags %}{% location_areas as location_areas %}
+<div class="modal fade" id="locationQuickAddModal" tabindex="-1" aria-labelledby="locationQuickAddTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <form class="modal-content" id="locationQuickAddForm" data-url="{% url 'inventory:location_quick_add' %}" novalidate>
+      <div class="modal-header">
+        <h5 class="modal-title" id="locationQuickAddTitle"><i class="bi bi-geo-alt me-2 text-primary"></i>New Location</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label for="lqa-name" class="form-label">Location <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="lqa-name" maxlength="100" placeholder="e.g. Shelf A-1" required>
+        </div>
+        <div class="mb-2">
+          <label for="lqa-area" class="form-label">Area (optional)</label>
+          <input type="text" class="form-control" id="lqa-area" maxlength="100" placeholder="e.g. Front Store" list="location-areas">
+          <datalist id="location-areas">{% for area in location_areas %}<option value="{{ area }}">{% endfor %}</datalist>
+        </div>
+        <div class="text-danger small d-none" id="lqa-error"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="lqa-save">Add Location</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -19,7 +19,7 @@
         <a href="{% url 'inventory:manufacturer_list' %}" class="btn btn-outline-secondary"><i class="bi bi-building me-1"></i> Manufacturers</a>
         <a href="{% url 'inventory:supplier_list' %}" class="btn btn-outline-secondary"><i class="bi bi-truck me-1"></i> Suppliers</a>
         <a href="{% url 'inventory:barcode_bulk_select' %}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan me-1"></i> Bulk Print</a>
-        {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
+        {% if can.inventory_manage %}
         <a href="{% url 'inventory:product_create' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Add Product</a>
         {% endif %}
       </div>
@@ -27,7 +27,7 @@
 
     <form method="get" class="row g-2 mb-3">
       <div class="col-md-4">
-        <input type="text" name="q" class="form-control" placeholder="Search name, SKU, barcode, part/OEM number" value="{{ query }}">
+        <input type="text" name="q" class="form-control" placeholder="Search name, SKU, barcode, part/OEM number, location" value="{{ query }}">
       </div>
       <div class="col-md-3">
         <select name="category" class="form-select">
@@ -57,6 +57,7 @@
             <th>SKU</th>
             <th>Category</th>
             <th>Brand</th>
+            <th>Location</th>
             <th class="text-end">Stock</th>
             <th>Selling Price</th>
             <th>Status</th>
@@ -65,11 +66,25 @@
         </thead>
         <tbody>
           {% for product in products %}
-          <tr>
+          <tr data-detail-title="{{ product.name }}">
+            <template class="row-details">
+              <dt>Barcode</dt><dd>{{ product.barcode_number|default:"(uses SKU)" }}</dd>
+              <dt>Part / OEM no.</dt><dd>{{ product.part_number|default:"—" }} / {{ product.oem_number|default:"—" }}</dd>
+              <dt>Manufacturer</dt><dd>{{ product.manufacturer.name|default:"—" }}</dd>
+              <dt>Size / Color</dt><dd>{{ product.size|default:"—" }} / {{ product.color|default:"—" }}</dd>
+              <dt>Unit</dt><dd>{{ product.get_unit_of_measurement_display }}</dd>
+              {% if can.cost_monitor_view or can.inventory_manage %}<dt>Cost price</dt><dd>₱{{ product.cost_price|floatformat:"2g" }}</dd>{% endif %}
+              <dt>Discounted price</dt><dd>{% if product.discounted_price %}₱{{ product.discounted_price|floatformat:"2g" }}{% else %}—{% endif %}</dd>
+              <dt>Minimum selling price</dt><dd>{% if product.minimum_selling_price %}₱{{ product.minimum_selling_price|floatformat:"2g" }}{% else %}—{% endif %}</dd>
+              <dt>Reorder level</dt><dd>{{ product.reorder_level }}</dd>
+              <dt>Description</dt><dd>{{ product.short_description|default:"—" }}</dd>
+              <dt>Last updated</dt><dd>{{ product.updated_at|date:"M j, Y g:i A" }}{% if product.updated_by %} by {{ product.updated_by }}{% endif %}</dd>
+            </template>
             <td>{{ product.name }}</td>
             <td><code>{{ product.sku }}</code></td>
             <td>{{ product.category.name }}</td>
             <td>{{ product.brand.name|default:"—" }}</td>
+            <td>{% if product.location %}<i class="bi bi-geo-alt text-danger"></i> {{ product.location }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
             <td class="text-end">
               {{ product.quantity_on_hand }}
               {% if product.quantity_on_hand <= product.reorder_level %}
@@ -83,14 +98,14 @@
             </td>
             <td class="text-end">
               <a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
-              {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
+              {% if can.inventory_manage %}
               <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>
               {% endif %}
               <a href="{% url 'inventory:product_barcode_print' product.pk %}" class="btn btn-sm btn-outline-dark" title="Print Barcode"><i class="bi bi-upc-scan"></i></a>
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="8" class="text-center text-muted py-4">No products found.</td></tr>
+          <tr><td colspan="9" class="text-center text-muted py-4">No products found.</td></tr>
           {% endfor %}
         </tbody>
       </table>

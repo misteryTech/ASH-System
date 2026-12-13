@@ -1,0 +1,35 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+{% if report.balanced %}
+<div class="alert alert-success py-2 small"><i class="bi bi-check-circle"></i> Assets equal liabilities plus equity.</div>
+{% else %}
+<div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-octagon"></i> The balance sheet does not balance. Check the journal.</div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-lg-6">
+    <table class="table table-sm" data-no-details>
+      <thead><tr><th>Assets</th><th class="text-end">Amount</th></tr></thead>
+      <tbody>{% for account, value in report.assets %}<tr><td>{{ account }}</td><td class="text-end">{{ value|peso }}</td></tr>{% empty %}<tr><td class="text-muted">None</td><td></td></tr>{% endfor %}</tbody>
+      <tfoot class="fw-bold"><tr><td>Total Assets</td><td class="text-end">{{ report.total_assets|peso }}</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="col-lg-6">
+    <table class="table table-sm" data-no-details>
+      <thead><tr><th>Liabilities</th><th class="text-end">Amount</th></tr></thead>
+      <tbody>{% for account, value in report.liabilities %}<tr><td>{{ account }}</td><td class="text-end">{{ value|peso }}</td></tr>{% empty %}<tr><td class="text-muted">None</td><td></td></tr>{% endfor %}</tbody>
+      <tfoot class="fw-semibold"><tr><td>Total Liabilities</td><td class="text-end">{{ report.total_liabilities|peso }}</td></tr></tfoot>
+    </table>
+    <table class="table table-sm" data-no-details>
+      <thead><tr><th>Equity</th><th class="text-end">Amount</th></tr></thead>
+      <tbody>
+        {% for account, value in report.equity %}<tr><td>{{ account }}</td><td class="text-end">{{ value|peso }}</td></tr>{% endfor %}
+        {% if report.prior_income %}<tr><td>Prior years' earnings <span class="small text-muted">(not yet closed to Retained Earnings)</span></td><td class="text-end">{{ report.prior_income|peso }}</td></tr>{% endif %}
+        <tr><td>Net income {{ report.year }} (to date)</td><td class="text-end">{{ report.current_income|peso }}</td></tr>
+      </tbody>
+      <tfoot class="fw-semibold"><tr><td>Total Equity</td><td class="text-end">{{ report.total_equity|peso }}</td></tr>
+        <tr class="fw-bold"><td>Total Liabilities and Equity</td><td class="text-end">{{ report.total_liabilities_equity|peso }}</td></tr></tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

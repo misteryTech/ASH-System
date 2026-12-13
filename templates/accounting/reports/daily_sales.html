@@ -1,0 +1,25 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Date</th><th class="text-end">Sales</th>{% for m in report.methods %}<th class="text-end">{{ m }}</th>{% endfor %}<th class="text-end">Discounts</th><th class="text-end">Total</th><th class="text-end">Gross profit</th></tr></thead>
+    <tbody>
+      {% for d in report.days %}
+      <tr>
+        <td class="text-nowrap">{% if printing %}{{ d.day|date:"D, M d, Y" }}{% else %}<a href="{% url 'sales:sale_list' %}?date_from={{ d.day|date:'Y-m-d' }}&date_to={{ d.day|date:'Y-m-d' }}">{{ d.day|date:"D, M d, Y" }}</a>{% endif %}</td>
+        <td class="text-end">{{ d.count }}</td>
+        {% for v in d.methods %}<td class="text-end">{{ v|peso:True }}</td>{% endfor %}
+        <td class="text-end">{{ d.discounts|peso:True }}</td>
+        <td class="text-end fw-semibold">{{ d.total|peso }}</td>
+        <td class="text-end">{{ d.profit|peso }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="{{ report.headers|length }}" class="text-center text-muted py-4">No sales in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td>Total</td><td class="text-end">{{ report.total_count }}</td>{% for v in report.total_methods %}<td class="text-end">{{ v|peso }}</td>{% endfor %}<td class="text-end">{{ report.total_discounts|peso }}</td><td class="text-end">{{ report.grand_total|peso }}</td><td class="text-end">{{ report.gross_profit|peso }}</td></tr></tfoot>
+  </table>
+</div>
+<p class="small text-muted mb-0">Totals are the same as Sales History for the same dates.</p>
+{% endblock %}

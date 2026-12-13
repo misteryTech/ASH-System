@@ -1,0 +1,82 @@
+{# Loaded into the Store Credit page's history modal (sales:credit_history). #}
+<div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
+  <div class="small text-muted">
+    {{ customer.phone|default:"No phone" }}
+    · {% if customer.has_id_on_file %}{{ customer.get_id_type_display }} {{ customer.id_number }}{% else %}<span class="text-danger">No ID on file</span>{% endif %}
+    {% if not customer.is_active %}· <span class="badge bg-secondary">Inactive</span>{% endif %}
+  </div>
+  <div class="small text-muted">
+    Last payment: {% if last_payment %}{{ last_payment.created_at|date:"M d, Y" }} (₱{{ last_payment.amount|floatformat:"2g" }}){% else %}none yet{% endif %}
+  </div>
+</div>
+
+<div class="row text-center g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="border rounded py-2"><div class="text-muted small">Credit limit</div><div class="fw-bold">₱{{ customer.credit_limit|floatformat:"2g" }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="border rounded py-2"><div class="text-muted small">Owes</div><div class="fw-bold {% if customer.credit_balance > 0 %}text-danger{% endif %}">₱{{ customer.credit_balance|floatformat:"2g" }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="border rounded py-2"><div class="text-muted small">Available</div><div class="fw-bold text-success">₱{{ customer.credit_available|floatformat:"2g" }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="border rounded py-2"><div class="text-muted small">Total paid</div><div class="fw-bold">₱{{ paid.total|default:0|floatformat:"2g" }}</div></div></div>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#ch-payments-{{ customer.pk }}" type="button" role="tab">
+      <i class="bi bi-cash-coin"></i> Payments <span class="badge bg-success">{{ paid.count }}</span>
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#ch-charges-{{ customer.pk }}" type="button" role="tab">
+      <i class="bi bi-bag"></i> Credit purchases <span class="badge bg-info text-dark">{{ charged.count }}</span>
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content border border-top-0 rounded-bottom p-2">
+  <div class="tab-pane fade show active" id="ch-payments-{{ customer.pk }}" role="tabpanel">
+    <div class="table-responsive" style="max-height: 50vh">
+      <table class="table table-sm align-middle mb-0" data-no-details>
+        <thead class="table-light"><tr><th>Date</th><th class="text-end">Amount</th><th>Method</th><th>Received by</th><th class="text-end">Balance after</th></tr></thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td class="small text-nowrap">{{ p.created_at|date:"M d, Y" }}<div class="text-muted">{{ p.created_at|date:"g:i A" }}</div></td>
+            <td class="text-end text-success fw-semibold text-nowrap">₱{{ p.amount|floatformat:"2g" }}</td>
+            <td class="small">{{ p.get_method_display }}{% if p.reference %}<div class="text-muted">Ref {{ p.reference }}</div>{% endif %}{% if p.notes %}<div class="text-muted fst-italic">{{ p.notes }}</div>{% endif %}</td>
+            <td class="small">{{ p.received_by_name|default:"—" }}</td>
+            <td class="text-end text-nowrap">₱{{ p.balance_after|floatformat:"2g" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-muted py-4">No payments yet.</td></tr>
+          {% endfor %}
+        </tbody>
+        {% if payments %}
+        <tfoot><tr class="fw-bold"><td>Total</td><td class="text-end text-success">₱{{ paid.total|floatformat:"2g" }}</td><td colspan="3"></td></tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+    {% if paid.count > 100 %}<div class="small text-muted mt-1">Showing the latest 100 payments.</div>{% endif %}
+  </div>
+  <div class="tab-pane fade" id="ch-charges-{{ customer.pk }}" role="tabpanel">
+    <div class="table-responsive" style="max-height: 50vh">
+      <table class="table table-sm align-middle mb-0" data-no-details>
+        <thead class="table-light"><tr><th>Date</th><th>Receipt</th><th class="text-end">Items</th><th class="text-end">Amount</th><th class="text-end">Balance after</th></tr></thead>
+        <tbody>
+          {% for s in charges %}
+          <tr>
+            <td class="small text-nowrap">{{ s.created_at|date:"M d, Y" }}<div class="text-muted">{{ s.created_at|date:"g:i A" }}</div></td>
+            <td class="small">{% if can_see_receipts %}<a href="{% url 'sales:receipt' s.pk %}">{{ s.receipt_number }}</a>{% else %}{{ s.receipt_number }}{% endif %}</td>
+            <td class="text-end">{{ s.item_count }}</td>
+            <td class="text-end text-danger fw-semibold text-nowrap">₱{{ s.total|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap">{% if s.credit_balance_after is not None %}₱{{ s.credit_balance_after|floatformat:"2g" }}{% else %}—{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-muted py-4">No credit purchases yet.</td></tr>
+          {% endfor %}
+        </tbody>
+        {% if charges %}
+        <tfoot><tr class="fw-bold"><td colspan="3">Total</td><td class="text-end text-danger">₱{{ charged.total|floatformat:"2g" }}</td><td></td></tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+    {% if charged.count > 100 %}<div class="small text-muted mt-1">Showing the latest 100 credit purchases.</div>{% endif %}
+  </div>
+</div>

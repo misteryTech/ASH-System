@@ -148,7 +148,15 @@
         </thead>
         <tbody>
           {% for b in page_obj %}
-          <tr>
+          <tr data-detail-title="Batch {{ b.batch_number }} — {{ b.product.name }}">
+            <template class="row-details">
+              <dt>Location</dt><dd>{{ b.location|default:"—" }}</dd>
+              <dt>Expiry date</dt><dd>{{ b.expiry_date|date:"M j, Y"|default:"—" }}</dd>
+              <dt>Previous delivery cost</dt><dd>{% if b.previous_unit_cost is not None %}₱{{ b.previous_unit_cost|floatformat:"2g" }}{% else %}— (first delivery){% endif %}</dd>
+              <dt>Used so far</dt><dd>{{ b.quantity_used }}</dd>
+              <dt>Remarks</dt><dd>{{ b.remarks|default:"—"|linebreaksbr }}</dd>
+              <dt>Recorded</dt><dd>{{ b.created_at|date:"M j, Y g:i A" }}</dd>
+            </template>
             <td class="text-nowrap">
               <a href="{% url 'inventory:stock_batch_detail' b.pk %}"><code>{{ b.batch_number }}</code></a>
               {% if b.is_opening_balance %}<span class="badge bg-info text-dark ms-1">Opening</span>{% endif %}
@@ -168,7 +176,7 @@
             </td>
             <td class="text-end text-nowrap">₱{{ b.total_cost|floatformat:"2g" }}</td>
             <td><span class="badge {{ b.status_badge_class }}">{{ b.status }}</span></td>
-            <td>{{ b.received_by.get_full_name|default:b.received_by.username|default:"—" }}</td>
+            <td>{{ b.received_by|default:"—" }}</td>
             <td><input type="number" name="qty_{{ b.pk }}" min="0" max="200" value="0" class="form-control form-control-sm" aria-label="Labels for {{ b.batch_number }}"></td>
           </tr>
           {% empty %}

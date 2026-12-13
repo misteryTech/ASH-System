@@ -1,0 +1,24 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+<div class="table-responsive">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Customer</th><th>Phone</th><th class="text-end">Credit limit</th>{% for b in report.buckets %}<th class="text-end">{{ b }}</th>{% endfor %}<th class="text-end">Balance</th></tr></thead>
+    <tbody>
+      {% for row in report.customers %}
+      <tr>
+        <td>{% if printing %}{{ row.customer.name }}{% else %}<a href="{% url 'sales:customer_edit' row.customer.pk %}">{{ row.customer.name }}</a>{% endif %}</td>
+        <td>{{ row.customer.phone|default:"—" }}</td>
+        <td class="text-end">{{ row.customer.credit_limit|peso }}</td>
+        {% for v in row.buckets %}<td class="text-end {% if forloop.counter > 2 and v %}text-danger{% endif %}">{{ v|peso:True }}</td>{% endfor %}
+        <td class="text-end fw-semibold">{{ row.balance|peso }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="9" class="text-center text-muted py-4">No customer owes anything on this date.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold"><tr><td>Total</td><td></td><td></td>{% for v in report.bucket_totals %}<td class="text-end">{{ v|peso }}</td>{% endfor %}<td class="text-end">{{ report.grand_total|peso }}</td></tr></tfoot>
+  </table>
+</div>
+<p class="small text-muted mb-0">Payments are applied to the oldest charges first; age is counted from the date of each unpaid charge.</p>
+{% endblock %}

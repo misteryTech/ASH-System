@@ -1,4 +1,6 @@
+import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 import barcode
@@ -19,6 +21,31 @@ def generate_barcode_png(value):
 
 def barcode_value_for(product):
     return product.barcode_number or product.sku
+
+
+# Printed labels carry the selling price they were printed with, after a "*":
+# "BRK-001*125.00". The POS compares it with the current price when scanned,
+# so an old label after a price change is caught at the counter.
+LABEL_PRICE_SEPARATOR = "*"
+_LABEL_PRICE = re.compile(r"^(?P<code>.+)\*(?P<price>\d{1,9}\.\d{2})$")
+
+
+def label_barcode_value(product, price=None):
+    price = product.selling_price if price is None else price
+    return f"{barcode_value_for(product)}{LABEL_PRICE_SEPARATOR}{Decimal(price):.2f}"
+
+
+def split_label_code(value):
+    """Split a scanned label value into (product code, printed price).
+    A plain code comes back as (value, None)."""
+    value = (value or "").strip()
+    match = _LABEL_PRICE.match(value)
+    if not match:
+        return value, None
+    try:
+        return match["code"], Decimal(match["price"])
+    except InvalidOperation:
+        return value, None
 
 
 # Secret letter code for the cost price printed on labels ("RUBIXPLACE"):

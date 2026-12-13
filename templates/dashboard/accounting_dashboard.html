@@ -1,4 +1,5 @@
 {% extends 'base/base.html' %}
+{% load accounting_tags %}
 
 {% block title %}Accounting Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
@@ -7,19 +8,91 @@
 <div class="row">
   <div class="col-12">
     <div class="alert alert-primary">
-      Welcome back, <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>. This is your accounting dashboard.
+      Welcome back, <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>. Here are today's numbers ({{ today|date:"D, M d, Y" }}).
     </div>
   </div>
 </div>
 
-<div class="row">
-  <div class="col-12">
-    <div class="card">
-      <div class="card-body">
-        <h5 class="card-title"><i class="bi bi-calculator"></i> Accounting Module</h5>
-        <p class="text-muted mb-0">Financial and expense management will be available in Phase 4.</p>
+<div class="row g-3">
+  <div class="col-sm-6 col-xl-3">
+    <a href="{% url 'accounting:report_daily_sales' %}" class="card info-card sales-card h-100 mb-0 text-decoration-none"><div class="card-body pt-3">
+      <div class="text-muted small">Sales today</div><div class="fs-4 fw-bold text-dark">{{ today_sales_total|peso }}</div></div></a>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <a href="{% url 'accounting:report_ar_aging' %}" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3">
+      <div class="text-muted small">Total receivables (store credit)</div><div class="fs-4 fw-bold text-dark">{{ receivables_total|peso }}</div>
+      <div class="small {% if receivables_over_30 %}text-danger{% else %}text-muted{% endif %}">Over 30 days: {{ receivables_over_30|peso }}</div></div></a>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <a href="{% url 'accounting:bill_list' %}" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3">
+      <div class="text-muted small">Payables due in 7 days (incl. overdue)</div><div class="fs-4 fw-bold {% if bills_due_total %}text-warning{% else %}text-dark{% endif %}">{{ bills_due_total|peso }}</div>
+      <div class="small text-muted">{{ bills_due|length }} bill{{ bills_due|length|pluralize }}</div></div></a>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <a href="{% url 'accounting:report_income_statement' %}" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3">
+      <div class="text-muted small">Net income, month to date</div>
+      <div class="fs-4 fw-bold {% if mtd and mtd.net_income < 0 %}text-danger{% else %}text-success{% endif %}">{% if mtd %}{{ mtd.net_income|peso }}{% else %}—{% endif %}</div>
+      {% if mtd %}<div class="small text-muted">Net sales {{ mtd.net_sales|peso }}</div>{% endif %}</div></a>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-5">
+    <div class="card h-100 mb-0">
+      <div class="card-body pt-3">
+        <h5 class="card-title p-0">Today's sales by payment method</h5>
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Method</th><th class="text-end">Sales</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>{% for m in today_methods %}<tr><td>{{ m.method }}</td><td class="text-end">{{ m.count }}</td><td class="text-end">{{ m.total|peso }}</td></tr>{% endfor %}</tbody>
+          <tfoot class="fw-bold"><tr><td>Total</td><td></td><td class="text-end">{{ today_sales_total|peso }}</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100 mb-0">
+      <div class="card-body pt-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <h5 class="card-title p-0">Cash expected vs counted</h5>
+          <a href="{% url 'accounting:cash_closing' %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-safe"></i> Cash Closing</a>
+        </div>
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Cashier</th><th class="text-end">Expected</th><th class="text-end">Counted</th><th class="text-end">Over / (short)</th></tr></thead>
+          <tbody>
+            {% for d in drawers %}
+            <tr>
+              <td>{{ d.cashier.get_full_name|default:d.cashier.username }}</td>
+              <td class="text-end">{{ d.expected|peso }}</td>
+              <td class="text-end">{% if d.closing %}<a href="{% url 'accounting:cash_closing_detail' d.closing.pk %}">{{ d.closing.counted_cash|peso }}</a>{% else %}<a href="{% url 'accounting:cash_closing' %}?cashier={{ d.cashier.pk }}" class="badge bg-warning text-dark">Not closed</a>{% endif %}</td>
+              <td class="text-end {% if d.closing.difference > 0 %}text-success{% elif d.closing.difference < 0 %}text-danger{% endif %}">{% if d.closing %}{{ d.closing.difference|peso:True }}{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-3">No cashier has sold anything today.</td></tr>
+            {% endfor %}
+          </tbody>
+          {% if drawers %}<tfoot class="fw-bold"><tr><td>Total</td><td class="text-end">{{ cash_expected_total|peso }}</td><td class="text-end">{{ cash_counted_total|peso }}</td><td></td></tr></tfoot>{% endif %}
+        </table>
       </div>
     </div>
   </div>
 </div>
+
+{% if bills_due %}
+<div class="card mt-3">
+  <div class="card-body pt-3">
+    <h5 class="card-title p-0">Supplier bills due soon</h5>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead><tr><th>Supplier</th><th>Invoice / DR</th><th>Due</th><th class="text-end">Balance</th></tr></thead>
+        <tbody>
+          {% for b in bills_due %}
+          <tr><td><a href="{% url 'accounting:bill_detail' b.pk %}">{{ b.supplier.name }}</a></td><td>{{ b.bill_number|default:"—" }}</td>
+            <td class="{% if b.due_date < today %}text-danger fw-semibold{% endif %}">{{ b.due_date|date:"M d, Y" }}{% if b.due_date < today %} (overdue){% endif %}</td><td class="text-end">{{ b.balance|peso }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

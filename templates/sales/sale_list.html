@@ -1,0 +1,138 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Sales History{% endblock %}
+{% block page_title %}Sales History{% endblock %}
+{% block breadcrumb %}Sales{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-{% if see_all %}3{% else %}4{% endif %} col-6">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Sales <span>| {{ period_label }}</span></h5>
+      <h6 class="fs-3">{{ stats.count }}</h6>
+    </div></div>
+  </div>
+  <div class="col-md-{% if see_all %}3{% else %}4{% endif %} col-6">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Revenue</h5>
+      <h6 class="fs-3">₱{{ stats.revenue|floatformat:"2g" }}</h6>
+      {% if stats.discounts %}<div class="small text-success">after ₱{{ stats.discounts|floatformat:"2g" }} discounts</div>{% endif %}
+    </div></div>
+  </div>
+  <div class="col-md-{% if see_all %}3{% else %}4{% endif %} col-6">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Items Sold</h5>
+      <h6 class="fs-3">{{ stats.items|default:0 }}</h6>
+    </div></div>
+  </div>
+  {% if see_all %}
+  <div class="col-md-3 col-6">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Gross Profit <span>| FIFO cost</span></h5>
+      <h6 class="fs-3 {% if stats.profit < 0 %}text-danger{% endif %}">₱{{ stats.profit|floatformat:"2g" }}</h6>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 mb-3">
+      {% if selected_customer %}<input type="hidden" name="customer" value="{{ selected_customer }}">{% endif %}
+      <div class="col-md-3">
+        <select name="quick" class="form-select" onchange="this.form.date_from.value='';this.form.date_to.value='';this.form.submit()">
+          <option value="today" {% if selected_quick == "today" %}selected{% endif %}>Today</option>
+          <option value="yesterday" {% if selected_quick == "yesterday" %}selected{% endif %}>Yesterday</option>
+          <option value="this_week" {% if selected_quick == "this_week" %}selected{% endif %}>This Week</option>
+          <option value="this_month" {% if selected_quick == "this_month" %}selected{% endif %}>This Month</option>
+          <option value="last_month" {% if selected_quick == "last_month" %}selected{% endif %}>Last Month</option>
+          <option value="all" {% if selected_quick == "all" %}selected{% endif %}>All Time</option>
+          {% if not selected_quick %}<option value="" selected>Custom dates</option>{% endif %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" class="form-control" value="{{ date_from }}" aria-label="From date"></div>
+      <div class="col-md-2"><input type="date" name="date_to" class="form-control" value="{{ date_to }}" aria-label="To date"></div>
+      {% if see_all %}
+      <div class="col-md-2">
+        <select name="cashier" class="form-select" aria-label="Cashier">
+          <option value="">All cashiers</option>
+          {% for c in cashiers %}
+          <option value="{{ c.pk }}" {% if selected_cashier == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-md">
+        <input type="search" name="q" class="form-control" placeholder="Receipt, product, customer or GCash/card no." value="{{ query }}">
+      </div>
+      <div class="col-md-auto">
+        <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel"></i> Filter</button>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Receipt No.</th>
+            <th>Date &amp; Time</th>
+            {% if see_all %}<th>Cashier</th>{% endif %}
+            <th>Customer</th>
+            <th>Payment</th>
+            <th class="text-end">Items</th>
+            <th class="text-end">Discount</th>
+            <th class="text-end">Total</th>
+            {% if see_all %}<th class="text-end">Gross Profit</th>{% endif %}
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sale in page_obj %}
+          <tr data-detail-title="Sale {{ sale.receipt_number }}">
+            <template class="row-details">
+              <dt>Items</dt>
+              <dd>
+                <ul class="list-unstyled mb-0">
+                  {% for item in sale.items.all %}<li>{{ item.quantity }} × {{ item.product_name }} <span class="text-muted">@ ₱{{ item.unit_price|floatformat:"2g" }}</span> = ₱{{ item.line_total|floatformat:"2g" }}</li>{% endfor %}
+                </ul>
+              </dd>
+              <dt>Subtotal</dt><dd>₱{{ sale.subtotal|floatformat:"2g" }}</dd>
+              {% if sale.discount_amount %}<dt>Discount</dt><dd>{{ sale.discount_label }} −₱{{ sale.discount_amount|floatformat:"2g" }}{% if sale.discount_reason %}<div class="small text-muted">Reason: {{ sale.discount_reason }}</div>{% endif %}</dd>{% endif %}
+              <dt>Amount paid</dt><dd>₱{{ sale.amount_tendered|floatformat:"2g" }}{% if sale.change_due %} <span class="text-muted">(change ₱{{ sale.change_due|floatformat:"2g" }})</span>{% endif %}</dd>
+              {% if sale.payment_reference %}<dt>Reference no.</dt><dd class="font-monospace">{{ sale.payment_reference }}</dd>{% endif %}
+              <dt>Cashier</dt><dd>{{ sale.cashier_name|default:"—" }}</dd>
+            </template>
+            <td class="fw-semibold">{{ sale.receipt_number }}</td>
+            <td>{{ sale.created_at|date:"M d, Y g:i A" }}</td>
+            {% if see_all %}<td>{{ sale.cashier_name|default:"—" }}</td>{% endif %}
+            <td>{{ sale.customer_name|default:"Walk-in" }}{% if sale.discount_type == "VIP" %} <span class="badge bg-warning text-dark">VIP</span>{% endif %}</td>
+            <td>{{ sale.get_payment_method_display }}{% if sale.payment_reference %}<div class="small text-muted font-monospace">{{ sale.payment_reference }}</div>{% endif %}</td>
+            <td class="text-end">{{ sale.item_count }}</td>
+            <td class="text-end">{% if sale.discount_amount %}<span class="text-success" title="{{ sale.discount_label }}{% if sale.discount_reason %}: {{ sale.discount_reason }}{% endif %}">−₱{{ sale.discount_amount|floatformat:"2g" }}</span>{% else %}—{% endif %}</td>
+            <td class="text-end">₱{{ sale.total|floatformat:"2g" }}</td>
+            {% if see_all %}<td class="text-end">₱{{ sale.gross_profit|floatformat:"2g" }}</td>{% endif %}
+            <td class="text-end"><a href="{% url 'sales:receipt' sale.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-receipt"></i> Receipt</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="10" class="text-center text-muted py-4">No sales in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.previous_page_number }}">Previous</a></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page_obj.next_page_number }}">Next</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

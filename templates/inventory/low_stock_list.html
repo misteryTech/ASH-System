@@ -1,0 +1,57 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Low Stock{% endblock %}
+{% block page_title %}Inventory{% endblock %}
+{% block breadcrumb %}Low Stock{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-1">
+  <div class="col-md-4">
+    <a href="?show=out" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Out of stock</div><div class="fs-3 fw-bold text-danger">{{ out_count }}</div></div></a>
+  </div>
+  <div class="col-md-4">
+    <a href="?show=low" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Low (at or below reorder level)</div><div class="fs-3 fw-bold text-warning">{{ low_count }}</div></div></a>
+  </div>
+  <div class="col-md-4">
+    <a href="?" class="card h-100 mb-0 text-decoration-none"><div class="card-body pt-3 text-center">
+      <div class="text-muted small">Need restocking</div><div class="fs-3 fw-bold">{{ out_count|add:low_count }}</div></div></a>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-5"><input type="search" name="q" class="form-control" placeholder="Search name, SKU or scan a barcode" value="{{ query }}"></div>
+      <div class="col-md-3"><select name="category" class="form-select"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.pk }}" {% if c.pk|stringformat:'s' == category_filter %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-2"><select name="show" class="form-select"><option value="">Out and low</option><option value="out" {% if show == 'out' %}selected{% endif %}>Out of stock</option><option value="low" {% if show == 'low' %}selected{% endif %}>Low only</option></select></div>
+      <div class="col-md-2"><button class="btn btn-outline-primary w-100" type="submit"><i class="bi bi-search"></i> Search</button></div>
+    </form>
+    <p class="small text-muted">Suggested order = enough for the last 30 days of sales or twice the reorder level, whichever is more, minus what is on hand.</p>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr><th>Product</th><th>Location</th><th class="text-end">On hand</th><th class="text-end">Reorder at</th><th class="text-end">Sold (30 days)</th><th class="text-end">Suggested order</th><th>Last delivery</th><th class="text-end">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr data-detail-title="{{ row.product.name }}">
+            <td><a href="{% url 'inventory:product_detail' row.product.pk %}" class="fw-semibold">{{ row.product.name }}</a><div class="small text-muted">{{ row.product.sku }} · {{ row.product.category.name }}</div></td>
+            <td class="small">{{ row.product.location|default:"—" }}</td>
+            <td class="text-end">{% if row.out %}<span class="badge bg-danger">Out</span>{% else %}<span class="badge bg-warning text-dark">{{ row.on_hand }}</span>{% endif %}</td>
+            <td class="text-end">{{ row.reorder_level }}</td>
+            <td class="text-end">{{ row.sold_30 }}</td>
+            <td class="text-end fw-bold">{{ row.suggested }}</td>
+            <td class="small">{% if row.last_batch %}{{ row.last_batch.date_received|date:"M d, Y" }}<div class="text-muted">{{ row.last_batch.supplier.name|default:"No supplier" }} · ₱{{ row.last_batch.unit_cost|floatformat:"2g" }}</div>{% else %}<span class="text-muted">Never received</span>{% endif %}</td>
+            <td class="text-end">{% if can.inventory_manage %}<a href="{% url 'inventory:product_detail' row.product.pk %}?receive={{ row.suggested }}" class="btn btn-sm btn-success text-nowrap"><i class="bi bi-box-arrow-in-down"></i> Receive</a>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-check-circle text-success"></i> Nothing is low on stock.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

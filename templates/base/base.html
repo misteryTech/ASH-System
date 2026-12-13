@@ -1,14 +1,14 @@
-{% load static %}<!DOCTYPE html>
+{% load static asset_tags %}<!DOCTYPE html>
 <html lang="en">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Dashboard{% endblock %} | POS System</title>
+  <title>{% block title %}Dashboard{% endblock %} | {{ store.name }}</title>
   <meta content="Point of Sale System" name="description">
 
-  <link href="{% static 'assets/img/favicon.png' %}" rel="icon">
-  <link href="{% static 'assets/img/apple-touch-icon.png' %}" rel="apple-touch-icon">
+  <link href="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/favicon.png' %}{% endif %}" rel="icon">
+  <link href="{% if store.icon_url %}{{ store.icon_url }}{% else %}{% static 'assets/img/apple-touch-icon.png' %}{% endif %}" rel="apple-touch-icon">
 
   <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Raleway:300,300i,400,400i,500,500i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
 
@@ -22,6 +22,18 @@
   <link href="{% static 'assets/vendor/apexcharts/apexcharts.css' %}" rel="stylesheet">
 
   <link href="{% static 'assets/css/style.css' %}" rel="stylesheet">
+  <style>
+    /* ⤢ row details (assets/js/table_details.js) */
+    .row-detail-cell { width: 1%; white-space: nowrap; padding-right: .25rem !important; }
+    .row-detail-btn { padding: .1rem .35rem; line-height: 1; color: #4154f1; }
+    .row-detail-btn:hover { background: #e9ecff; }
+    .row-detail-row { cursor: default; }
+    .row-detail-list { display: grid; grid-template-columns: minmax(8rem, 30%) 1fr; gap: .5rem 1rem; }
+    .row-detail-list dt { color: #6c7a91; font-weight: 600; font-size: .85rem; }
+    .row-detail-list dd { margin: 0; word-break: break-word; }
+    .row-detail-heading { color: #012970; font-weight: 700; margin: 1.25rem 0 .75rem; padding-top: 1rem; border-top: 1px solid #e3e8ef; }
+    @media (max-width: 575px) { .row-detail-list { grid-template-columns: 1fr; gap: .1rem; } .row-detail-list dd { margin-bottom: .5rem; } }
+  </style>
   {% block extra_css %}{% endblock %}
 </head>
 
@@ -32,15 +44,7 @@
 
   <main id="main" class="main">
 
-    {% if messages %}
-    {% for message in messages %}
-    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-      {{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-    {% endfor %}
-    {% endif %}
-
+    {% block pagetitle %}
     <div class="pagetitle">
       <h1>{% block page_title %}Dashboard{% endblock %}</h1>
       <nav>
@@ -50,6 +54,7 @@
         </ol>
       </nav>
     </div>
+    {% endblock %}
 
     <section class="section">
       {% block content %}{% endblock %}
@@ -57,8 +62,11 @@
 
   </main>
 
-  {% include 'base/footer.html' %}
+  {% block footer %}{% include 'base/footer.html' %}{% endblock %}
   <a href="#" class="back-to-top d-flex align-items-center justify-content-center"><i class="bi bi-arrow-up-short"></i></a>
+
+  {% include 'base/modals.html' %}
+  {% if low_stock_prompt and low_stock_prompt.total %}{% include 'inventory/_low_stock_prompt.html' %}{% endif %}
 
   <script src="{% static 'assets/vendor/apexcharts/apexcharts.min.js' %}"></script>
   <script src="{% static 'assets/vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
@@ -69,6 +77,17 @@
   <script src="{% static 'assets/vendor/tinymce/tinymce.min.js' %}"></script>
   <script src="{% static 'assets/vendor/php-email-form/validate.js' %}"></script>
   <script src="{% static 'assets/js/main.js' %}"></script>
+  <script src="{% versioned_static 'assets/js/password_toggle.js' %}"></script>
+  <script src="{% versioned_static 'assets/js/modals.js' %}"></script>
+  <script src="{% versioned_static 'assets/js/table_details.js' %}"></script>
+  {% if can.pos_sell %}
+  {# New Shop orders: pop-up, chime and sidebar count for cashiers (assets/js/order_alerts.js). #}
+  <div id="order-alert-root" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090"
+       data-state-url="{% url 'sales:counter_orders_state' %}" data-pos-url="{% url 'sales:pos' %}"
+       data-list-url="{% url 'sales:counter_orders' %}" data-user="{{ request.user.pk }}"></div>
+  <script src="{% versioned_static 'assets/js/order_alerts.js' %}"></script>
+  {% endif %}
+  {% if low_stock_prompt and low_stock_prompt.total %}<script src="{% versioned_static 'assets/js/low_stock_prompt.js' %}"></script>{% endif %}
   {% block extra_js %}{% endblock %}
 </body>
 

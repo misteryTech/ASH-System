@@ -26,6 +26,7 @@ urlpatterns = [
     path("barcodes/print/run/", views.barcode_bulk_print, name="barcode_bulk_print"),
     # Activity log
     path("activity-logs/", views.activity_log_list, name="activity_log_list"),
+    path("stock/low/", views.low_stock_list, name="low_stock_list"),
     path("stock/incoming/", views.stock_incoming_list, name="stock_incoming_list"),
     path("stock/batches/<int:pk>/", views.stock_batch_detail, name="stock_batch_detail"),
     path("stock/batches/<int:pk>/labels/", views.stock_batch_labels_print, name="stock_batch_labels_print"),
@@ -35,6 +36,12 @@ urlpatterns = [
     path("categories/", views.category_list, name="category_list"),
     path("categories/<int:pk>/edit/", views.category_edit, name="category_edit"),
     path("categories/<int:pk>/toggle-status/", views.category_toggle, name="category_toggle"),
+    # Storage locations
+    path("locations/stock/", views.locations_overview, name="locations_overview"),
+    path("locations/", views.location_list, name="location_list"),
+    path("locations/quick-add/", views.location_quick_add, name="location_quick_add"),
+    path("locations/<int:pk>/edit/", views.location_edit, name="location_edit"),
+    path("locations/<int:pk>/toggle-status/", views.location_toggle, name="location_toggle"),
     # Brands
     path("brands/", views.brand_list, name="brand_list"),
     path("brands/<int:pk>/edit/", views.brand_edit, name="brand_edit"),

@@ -13,13 +13,23 @@
 
     {% if request.user.is_administrator or request.user.is_superuser %}
     <li class="nav-item">
-      <a class="nav-link {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'activity_log_list' or app == 'notifications' %}{% else %}collapsed{% endif %}" data-bs-target="#admin-nav" data-bs-toggle="collapse" href="#">
+      <a class="nav-link {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'staff_directory' or un == 'role_permissions' or un == 'activity_log_list' or app == 'notifications' or app == 'store' %}{% else %}collapsed{% endif %}" data-bs-target="#admin-nav" data-bs-toggle="collapse" href="#">
         <i class="bi bi-shield-check"></i><span>Administration</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-      <ul id="admin-nav" class="nav-content collapse {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'activity_log_list' or app == 'notifications' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+      <ul id="admin-nav" class="nav-content collapse {% if app == 'accounts' and 'user_' in un or app == 'accounts' and 'password_request' in un or un == 'staff_directory' or un == 'role_permissions' or un == 'activity_log_list' or app == 'notifications' or app == 'store' %}show{% endif %}" data-bs-parent="#sidebar-nav">
         <li>
           <a href="{% url 'accounts:user_list' %}" class="{% if app == 'accounts' and 'user_' in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>User Management</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounts:staff_directory' %}" class="{% if un == 'staff_directory' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Staff Directory</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounts:role_permissions' %}" class="{% if un == 'role_permissions' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Roles &amp; Permissions</span>
           </a>
         </li>
         <li>
@@ -39,33 +49,87 @@
             {% if notif_unread_count %}<span class="badge bg-danger rounded-pill ms-auto">{{ notif_unread_count }}</span>{% endif %}
           </a>
         </li>
+        <li>
+          <a href="{% url 'store:settings' %}" class="{% if app == 'store' and un == 'settings' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Store Settings</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'store:shop_page' %}" class="{% if app == 'store' and un != 'settings' and un != 'version' and 'shop_qr' not in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Shop Page</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'store:shop_qr' %}" class="{% if app == 'store' and 'shop_qr' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Shop QR Code</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'store:version' %}" class="{% if app == 'store' and un == 'version' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>System Version</span>
+          </a>
+        </li>
       </ul>
     </li><!-- End Administration Nav -->
+    {% elif request.user.is_owner or request.user.is_inventory_incharge or request.user.is_accounting_incharge %}
+    <li class="nav-item">
+      <a class="nav-link {% if app != 'notifications' %}collapsed{% endif %}" href="{% url 'notifications:list' %}">
+        <i class="bi bi-bell"></i>
+        <span>Notifications</span>
+        {% if notif_unread_count %}<span class="badge bg-danger rounded-pill ms-auto">{{ notif_unread_count }}</span>{% endif %}
+      </a>
+    </li><!-- End Notifications Nav -->
     {% endif %}
 
-    {% if request.user.is_administrator or request.user.is_inventory_incharge or request.user.is_superuser %}
+    {% if can.products_view or can.inventory_manage or can.incoming_stock_view or can.cost_monitor_view or can.activity_log_view %}
+    {# Built from Roles & Permissions. Administrators find the activity log under Administration. #}
     <li class="nav-item">
-      <a class="nav-link {% if app == 'inventory' and un != 'activity_log_list' %}{% else %}collapsed{% endif %}" data-bs-target="#inventory-nav" data-bs-toggle="collapse" href="#">
+      <a class="nav-link {% if app == 'inventory' and un != 'activity_log_list' or app == 'inventory' and not request.user.is_administrator and not request.user.is_superuser %}{% else %}collapsed{% endif %}" data-bs-target="#inventory-nav" data-bs-toggle="collapse" href="#">
         <i class="bi bi-box-seam"></i><span>Inventory</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-      <ul id="inventory-nav" class="nav-content collapse {% if app == 'inventory' and un != 'activity_log_list' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+      <ul id="inventory-nav" class="nav-content collapse {% if app == 'inventory' and un != 'activity_log_list' or app == 'inventory' and not request.user.is_administrator and not request.user.is_superuser %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        {% if can.products_view %}
         <li>
           <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un and 'barcode' not in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Products</span>
           </a>
         </li>
+        {% endif %}
+        {% if can.products_view %}
         <li>
-          <a href="{% url 'inventory:stock_incoming_list' %}" class="{% if 'stock_' in un %}active{% endif %}">
+          <a href="{% url 'inventory:low_stock_list' %}" class="{% if un == 'low_stock_list' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Low Stock</span>
+            {% if low_stock_badge.count %}<span class="badge bg-warning text-dark rounded-pill ms-1">{{ low_stock_badge.count }}</span>{% endif %}
+          </a>
+        </li>
+        {% endif %}
+        {% if can.incoming_stock_view %}
+        <li>
+          <a href="{% url 'inventory:stock_incoming_list' %}" class="{% if 'stock_' in un and un != 'low_stock_list' %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Incoming Stock</span>
           </a>
         </li>
-        {% if request.user.is_administrator or request.user.is_superuser %}
+        <li>
+          <a href="{% url 'inventory:locations_overview' %}" class="{% if un == 'locations_overview' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Stock by Location</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.cost_monitor_view %}
         <li>
           <a href="{% url 'inventory:cost_monitor' %}" class="{% if un == 'cost_monitor' %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Cost Monitor</span>
           </a>
         </li>
         {% endif %}
+        {% if can.activity_log_view and not request.user.is_administrator and not request.user.is_superuser %}
+        <li>
+          <a href="{% url 'inventory:activity_log_list' %}" class="{% if un == 'activity_log_list' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Inventory Activity Logs</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.inventory_manage %}
         <li>
           <a href="{% url 'inventory:category_list' %}" class="{% if 'category_' in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Categories</span>
@@ -74,6 +138,11 @@
         <li>
           <a href="{% url 'inventory:brand_list' %}" class="{% if 'brand_' in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Brands</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'inventory:location_list' %}" class="{% if 'location_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Locations</span>
           </a>
         </li>
         <li>
@@ -86,81 +155,147 @@
             <i class="bi bi-circle"></i><span>Suppliers</span>
           </a>
         </li>
+        {% endif %}
+        {% if can.products_view %}
         <li>
           <a href="{% url 'inventory:barcode_bulk_select' %}" class="{% if 'barcode' in un %}active{% endif %}">
             <i class="bi bi-circle"></i><span>Print Barcodes</span>
           </a>
         </li>
+        {% endif %}
       </ul>
     </li><!-- End Inventory Nav -->
     {% endif %}
 
-    {% if request.user.is_owner %}
+    {% if can.pos_sell or can.sales_view or can.customers_manage or can.credit_payments or can.customers_credit or can.credit_request %}
     <li class="nav-item">
-      <a class="nav-link {% if app == 'inventory' or app == 'dashboard' %}{% else %}collapsed{% endif %}" data-bs-target="#business-nav" data-bs-toggle="collapse" href="#">
-        <i class="bi bi-graph-up"></i><span>Business</span><i class="bi bi-chevron-down ms-auto"></i>
-      </a>
-      <ul id="business-nav" class="nav-content collapse {% if app == 'inventory' or app == 'dashboard' %}show{% endif %}" data-bs-parent="#sidebar-nav">
-        <li>
-          <a href="{% url 'dashboard:index' %}" class="{% if app == 'dashboard' %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Business Overview</span>
-          </a>
-        </li>
-        <li>
-          <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Products</span>
-          </a>
-        </li>
-        <li>
-          <a href="{% url 'inventory:stock_incoming_list' %}" class="{% if 'stock_' in un %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Incoming Stock</span>
-          </a>
-        </li>
-        <li>
-          <a href="{% url 'inventory:cost_monitor' %}" class="{% if un == 'cost_monitor' %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Cost Monitor</span>
-          </a>
-        </li>
-        <li>
-          <a href="{% url 'inventory:activity_log_list' %}" class="{% if un == 'activity_log_list' %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Inventory Activity Logs</span>
-          </a>
-        </li>
-      </ul>
-    </li><!-- End Business Nav -->
-    {% endif %}
-
-    {% if request.user.is_cashier %}
-    <li class="nav-item">
-      <a class="nav-link collapsed" data-bs-target="#sales-nav" data-bs-toggle="collapse" href="#">
+      <a class="nav-link {% if app == 'sales' %}{% else %}collapsed{% endif %}" data-bs-target="#sales-nav" data-bs-toggle="collapse" href="#">
         <i class="bi bi-cash-coin"></i><span>Sales</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-      <ul id="sales-nav" class="nav-content collapse" data-bs-parent="#sidebar-nav">
+      <ul id="sales-nav" class="nav-content collapse {% if app == 'sales' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        {% if can.pos_sell %}
         <li>
-          <a href="#">
-            <i class="bi bi-circle"></i><span>POS</span>
+          <a href="{% url 'sales:pos' %}" class="{% if un == 'pos' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Point of Sale</span>
           </a>
         </li>
+        <li>
+          <a href="{% url 'sales:counter_orders' %}" class="{% if un == 'counter_orders' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Counter Orders</span>
+            <span class="badge bg-warning text-dark rounded-pill ms-auto{% if not waiting_counter_orders.count %} d-none{% endif %}" id="counter-orders-badge">{{ waiting_counter_orders.count|default:0 }}</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.pos_sell or can.sales_view %}
+        <li>
+          <a href="{% url 'sales:queue_dashboard' %}" class="{% if un == 'queue_dashboard' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Queue Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'sales:sale_list' %}" class="{% if un == 'sale_list' or un == 'receipt' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>{% if can.sales_view %}Sales History{% else %}My Sales{% endif %}</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.customers_manage %}
+        <li>
+          <a href="{% url 'sales:customer_list' %}" class="{% if 'customer_' in un and 'customer_log' not in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Customers</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.credit_payments %}
+        <li>
+          <a href="{% url 'sales:credit_list' %}" class="{% if un == 'credit_list' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Store Credit</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.customers_credit or can.credit_request %}
+        <li>
+          <a href="{% url 'sales:credit_requests' %}" class="{% if un == 'credit_requests' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Credit Requests</span>
+            {% if pending_credit_requests and pending_credit_requests.count %}<span class="badge bg-warning text-dark rounded-pill ms-auto">{{ pending_credit_requests.count }}</span>{% endif %}
+          </a>
+        </li>
+        {% endif %}
+        {% if can.customers_manage or can.credit_payments %}
+        <li>
+          <a href="{% url 'sales:customer_logs' %}" class="{% if 'customer_log' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Customer Logs</span>
+          </a>
+        </li>
+        {% endif %}
       </ul>
     </li><!-- End Sales Nav -->
     {% endif %}
 
-    {% if request.user.is_accounting_incharge %}
+    {% if can.fin_reports_view or can.expenses_record or can.payables_manage or can.cash_closing_own or can.cash_closing_all or can.journal_manual or can.accounting_setup %}
+    {# Built from Roles & Permissions: shown when the role has any accounting permission. #}
     <li class="nav-item">
-      <a class="nav-link {% if app == 'inventory' %}{% else %}collapsed{% endif %}" data-bs-target="#accounting-nav" data-bs-toggle="collapse" href="#">
+      <a class="nav-link {% if app == 'accounting' or 'customer_log' in un and not can.customers_manage and not can.credit_payments %}{% else %}collapsed{% endif %}" data-bs-target="#accounting-nav" data-bs-toggle="collapse" href="#">
         <i class="bi bi-calculator"></i><span>Accounting</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-      <ul id="accounting-nav" class="nav-content collapse {% if app == 'inventory' %}show{% endif %}" data-bs-parent="#sidebar-nav">
+      <ul id="accounting-nav" class="nav-content collapse {% if app == 'accounting' or 'customer_log' in un and not can.customers_manage and not can.credit_payments %}show{% endif %}" data-bs-parent="#sidebar-nav">
+        {% if can.fin_reports_view %}
         <li>
-          <a href="#">
-            <i class="bi bi-circle"></i><span>Accounting</span>
+          <a href="{% url 'accounting:reports' %}" class="{% if app == 'accounting' and 'report' in un and un != 'report_customer_credit' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Financial Reports</span>
           </a>
         </li>
         <li>
-          <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un %}active{% endif %}">
-            <i class="bi bi-circle"></i><span>Products</span>
+          <a href="{% url 'accounting:report_customer_credit' %}" class="{% if un == 'report_customer_credit' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Customer Credit</span>
           </a>
         </li>
+        {% if not can.customers_manage and not can.credit_payments %}
+        {# Users with Sales access find this link in the Sales group instead. #}
+        <li>
+          <a href="{% url 'sales:customer_logs' %}" class="{% if 'customer_log' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Customer Logs</span>
+          </a>
+        </li>
+        {% endif %}
+        <li>
+          <a href="{% url 'accounting:journal_list' %}" class="{% if app == 'accounting' and 'journal' in un or un == 'opening_balances' or un == 'owner_transaction' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Journal</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.cash_closing_own or can.cash_closing_all or can.fin_reports_view %}
+        <li>
+          <a href="{% url 'accounting:cash_closing' %}" class="{% if app == 'accounting' and 'cash_closing' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Cash Closing</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.expenses_record or can.fin_reports_view %}
+        <li>
+          <a href="{% url 'accounting:expense_list' %}" class="{% if app == 'accounting' and 'expense_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Expenses</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.payables_manage or can.fin_reports_view %}
+        <li>
+          <a href="{% url 'accounting:bill_list' %}" class="{% if app == 'accounting' and 'bill_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Supplier Bills</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if can.fin_reports_view or can.accounting_setup %}
+        <li>
+          <a href="{% url 'accounting:account_list' %}" class="{% if app == 'accounting' and 'account_' in un or un == 'settings' and app == 'accounting' %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Chart of Accounts</span>
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'accounting:period_list' %}" class="{% if app == 'accounting' and 'period_' in un %}active{% endif %}">
+            <i class="bi bi-circle"></i><span>Periods</span>
+          </a>
+        </li>
+        {% endif %}
       </ul>
     </li><!-- End Accounting Nav -->
     {% endif %}

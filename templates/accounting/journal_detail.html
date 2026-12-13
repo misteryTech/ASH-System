@@ -1,0 +1,73 @@
+{% extends 'base/base.html' %}
+{% load accounting_tags %}
+{% block title %}{{ entry.entry_number }}{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Journal Entry{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+      <div>
+        <h5 class="card-title p-0 mb-1">{{ entry.entry_number }}
+          <span class="badge {% if entry.status == 'POSTED' %}bg-success{% elif entry.status == 'DRAFT' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ entry.get_status_display }}</span></h5>
+        <div>{{ entry.description }}</div>
+        <div class="small text-muted">{{ entry.date|date:"F d, Y" }} · {{ entry.get_source_type_display }}
+          {% with url=entry.source_url %}{% if url %} · <a href="{{ url }}">Open source record</a>{% endif %}{% endwith %}</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        {% if entry.is_draft and can_manual %}
+          <a href="{% if entry.source_type == 'OPENING' %}{% url 'accounting:opening_balances' %}{% else %}{% url 'accounting:journal_edit' entry.pk %}{% endif %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Edit</a>
+          <form method="post" action="{% url 'accounting:journal_post' entry.pk %}" data-confirm="Post {{ entry.entry_number }}? Posted entries cannot be changed." data-confirm-ok="Post" data-confirm-variant="success">{% csrf_token %}<button class="btn btn-success"><i class="bi bi-check2-circle"></i> Post</button></form>
+          <form method="post" action="{% url 'accounting:journal_delete' entry.pk %}" data-confirm="Delete draft {{ entry.entry_number }}?" data-confirm-ok="Delete" data-confirm-variant="danger">{% csrf_token %}<button class="btn btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+        {% endif %}
+        {% if can_reverse %}
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reverseModal"><i class="bi bi-arrow-counterclockwise"></i> Reverse</button>
+        {% endif %}
+        <a href="{% url 'accounting:journal_list' %}" class="btn btn-outline-secondary">Back</a>
+      </div>
+    </div>
+
+    {% if entry.reversal_of %}<div class="alert alert-info small mt-3 mb-0">This entry reverses <a href="{% url 'accounting:journal_detail' entry.reversal_of.pk %}">{{ entry.reversal_of.entry_number }}</a>.</div>{% endif %}
+    {% if reversed_by %}<div class="alert alert-secondary small mt-3 mb-0">Reversed by <a href="{% url 'accounting:journal_detail' reversed_by.pk %}">{{ reversed_by.entry_number }}</a> on {{ reversed_by.date|date:"M d, Y" }}.</div>{% endif %}
+    {% if entry.is_automatic and entry.status == 'POSTED' %}<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Posted automatically. Correct it at its source (for example, void the expense).</div>{% endif %}
+
+    <div class="table-responsive mt-3">
+      <table class="table align-middle">
+        <thead><tr><th>Account</th><th>Memo</th><th class="text-end">Debit</th><th class="text-end">Credit</th></tr></thead>
+        <tbody>
+          {% for line in lines %}
+          <tr>
+            <td><a href="{% url 'accounting:report_general_ledger' %}?account={{ line.account_id }}&date_from={{ entry.date|date:'Y-m-d' }}&date_to={{ entry.date|date:'Y-m-d' }}">{{ line.account }}</a></td>
+            <td class="small text-muted">{{ line.memo }}</td>
+            <td class="text-end">{{ line.debit|peso:True }}</td>
+            <td class="text-end">{{ line.credit|peso:True }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="fw-bold"><tr><td>Total</td><td>{% if total_debit != total_credit %}<span class="text-danger small">Does not balance</span>{% endif %}</td><td class="text-end">{{ total_debit|peso }}</td><td class="text-end">{{ total_credit|peso }}</td></tr></tfoot>
+      </table>
+    </div>
+    <div class="small text-muted">Created by {{ entry.created_by_name|default:"System" }} on {{ entry.created_at|date:"M d, Y g:i A" }}{% if entry.posted_at %} · posted {{ entry.posted_at|date:"M d, Y g:i A" }}{% if entry.posted_by %} by {{ entry.posted_by.get_full_name|default:entry.posted_by.username }}{% endif %}{% endif %}</div>
+  </div>
+</div>
+
+{% if can_reverse %}
+<div class="modal fade" id="reverseModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <form method="post" action="{% url 'accounting:journal_reverse' entry.pk %}">
+      {% csrf_token %}
+      <div class="modal-header"><h5 class="modal-title">Reverse {{ entry.entry_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted">A new entry with the debits and credits swapped will be posted and linked to this one. The original stays in the books, marked Reversed.</p>
+        <label class="form-label" for="reverseDate">Reversal date</label>
+        <input type="date" class="form-control mb-3" id="reverseDate" name="date" value="{{ today|date:'Y-m-d' }}" min="{{ entry.date|date:'Y-m-d' }}" required>
+        <label class="form-label" for="reverseReason">Reason</label>
+        <input type="text" class="form-control" id="reverseReason" name="reason" maxlength="150" required>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger"><i class="bi bi-arrow-counterclockwise"></i> Post Reversal</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}

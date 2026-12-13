@@ -1,0 +1,50 @@
+{% extends 'base/base.html' %}
+{% load accounting_tags %}
+{% block title %}Cash Closing{% endblock %}
+{% block page_title %}Accounting{% endblock %}
+{% block breadcrumb %}Cash Closing{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+      <div>
+        <h5 class="card-title p-0 mb-1">{{ closing.cashier_name }} — {{ closing.date|date:"D, M d, Y" }}
+          <span class="badge {% if closing.difference > 0 %}bg-success{% elif closing.difference < 0 %}bg-danger{% else %}bg-secondary{% endif %}">{{ closing.status_label }}</span>
+          <span class="badge bg-light text-dark border"><i class="bi bi-lock"></i> Locked</span></h5>
+        <div class="small text-muted">Closed by {{ closing.closed_by_name|default:"—" }} on {{ closing.closed_at|date:"M d, Y g:i A" }}{% if closing.notes %} · {{ closing.notes }}{% endif %}</div>
+      </div>
+      <div class="d-flex gap-2">
+        {% if entry %}<a href="{% url 'accounting:journal_detail' entry.pk %}" class="btn btn-outline-primary"><i class="bi bi-journal-text"></i> {{ entry.entry_number }}</a>{% endif %}
+        <a href="{% url 'accounting:cash_closing' %}" class="btn btn-outline-secondary">Back</a>
+      </div>
+    </div>
+    <div class="row g-3 mt-1">
+      <div class="col-lg-5">
+        <table class="table table-sm" data-no-details>
+          <tbody>
+            <tr><td>Cash sales</td><td class="text-end">{{ closing.cash_sales|peso }}</td></tr>
+            <tr><td>+ Cash credit payments</td><td class="text-end">{{ closing.cash_credit_payments|peso }}</td></tr>
+            <tr><td>− Cash expenses from the drawer</td><td class="text-end">{{ closing.cash_expenses|peso }}</td></tr>
+            <tr class="fw-semibold"><td>Expected cash</td><td class="text-end">{{ closing.expected_cash|peso }}</td></tr>
+            <tr class="fw-semibold"><td>Counted cash</td><td class="text-end">{{ closing.counted_cash|peso }}</td></tr>
+            <tr class="fw-bold {% if closing.difference > 0 %}text-success{% elif closing.difference < 0 %}text-danger{% endif %}"><td>Over / (short)</td><td class="text-end">{{ closing.difference|peso }}</td></tr>
+            <tr><td>E-wallet ({{ closing.ewallet_count }})</td><td class="text-end">{{ closing.ewallet_total|peso }}</td></tr>
+            <tr><td>Card ({{ closing.card_count }})</td><td class="text-end">{{ closing.card_total|peso }}</td></tr>
+          </tbody>
+        </table>
+        {% if summary.expected_cash != closing.expected_cash %}
+        <div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> Sales or expenses for this day changed after closing: expected cash is now {{ summary.expected_cash|peso }}.</div>
+        {% endif %}
+      </div>
+      <div class="col-lg-7">
+        <table class="table table-sm" data-no-details>
+          <thead><tr><th>Bill / coin</th><th class="text-end">Count</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>{% for label, value, count, amount in counts %}{% if count %}<tr><td>{{ label }}</td><td class="text-end">{{ count }}</td><td class="text-end">{{ amount|peso }}</td></tr>{% endif %}{% endfor %}</tbody>
+          <tfoot class="fw-bold"><tr><td>Total</td><td></td><td class="text-end">{{ closing.counted_cash|peso }}</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

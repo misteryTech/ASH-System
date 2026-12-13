@@ -1,0 +1,26 @@
+{% extends 'accounting/reports/_report.html' %}
+{% load accounting_tags %}
+{% block report_body %}
+<div class="table-responsive" style="max-width: 760px">
+  <table class="table table-sm align-middle" data-no-details>
+    <thead><tr><th>Line</th><th class="text-end">Amount</th></tr></thead>
+    <tbody>
+      <tr><td>Sales Revenue{% if report.settings.vat_registered %} <span class="small text-muted">(net of VAT)</span>{% endif %}</td><td class="text-end">{{ report.revenue|peso }}</td></tr>
+      <tr><td class="ps-4">Less: Sales Discounts</td><td class="text-end">{{ report.discounts|peso }}</td></tr>
+      <tr class="fw-semibold table-light"><td>Net Sales</td><td class="text-end">{{ report.net_sales|peso }}</td></tr>
+      <tr><td class="ps-4">Less: Cost of Goods Sold</td><td class="text-end">{{ report.cogs|peso }}</td></tr>
+      <tr class="fw-semibold table-light"><td>Gross Profit</td><td class="text-end">{{ report.gross_profit|peso }}</td></tr>
+      {% if report.other_income %}
+      <tr><td colspan="2" class="text-muted small pt-3">Other income</td></tr>
+      {% for account, value in report.other_income %}<tr><td class="ps-4">{{ account }}</td><td class="text-end">{{ value|peso }}</td></tr>{% endfor %}
+      {% endif %}
+      <tr><td colspan="2" class="text-muted small pt-3">Operating expenses</td></tr>
+      {% for account, value in report.expenses %}<tr><td class="ps-4">{{ account }}</td><td class="text-end">{{ value|peso }}</td></tr>
+      {% empty %}<tr><td class="ps-4 text-muted">No expenses</td><td></td></tr>{% endfor %}
+      <tr class="fw-semibold"><td>Total Operating Expenses</td><td class="text-end">{{ report.total_expenses|peso }}</td></tr>
+    </tbody>
+    <tfoot><tr class="fw-bold fs-6 {% if report.net_income < 0 %}text-danger{% else %}text-success{% endif %}"><td>Net Income</td><td class="text-end">{{ report.net_income|peso }}</td></tr></tfoot>
+  </table>
+</div>
+<p class="small text-muted mb-0">Gross profit here matches the gross profit in Sales History for the same dates{% if report.settings.vat_registered %}, less the output VAT{% endif %}.</p>
+{% endblock %}

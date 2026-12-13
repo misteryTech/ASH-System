@@ -3,6 +3,7 @@ import re
 from django.db import transaction
 
 from .models import (
+    StorageLocation,
     OPTIONAL_PRODUCT_IMAGES,
     Brand,
     Category,
@@ -31,10 +32,20 @@ PRICE_FIELDS = [
 # size/price/reorder level/status) plus PRICE_FIELDS above.
 TRACKED_PRODUCT_FIELDS = (
     ["name", "sku", "barcode_number", "category", "brand", "manufacturer",
-     "part_number", "oem_number", "color", "size", "reorder_level", "is_active"]
+     "part_number", "oem_number", "color", "size", "reorder_level", "location", "is_active"]
     + PRICE_FIELDS
 )
-_FK_DISPLAY_MODELS = {"category": Category, "brand": Brand, "manufacturer": Manufacturer}
+_FK_DISPLAY_MODELS = {
+    "category": Category, "brand": Brand, "manufacturer": Manufacturer, "location": StorageLocation,
+}
+
+# Fields written when an existing product is edited. Excludes the stock total
+# (owned by stock_fifo.py) and the creation fields, which never change.
+_EDITABLE_PRODUCT_FIELDS = [
+    field.name
+    for field in Product._meta.concrete_fields
+    if not field.primary_key and field.name not in {"quantity_on_hand", "created_at", "created_by"}
+]
 
 
 def _code_from(text, length):
@@ -97,7 +108,16 @@ def save_product_with_price_history(product, user, price_snapshot_before=None):
     if is_new:
         product.created_by = user
     product.full_clean()
-    product.save()
+    if is_new:
+        product.save()
+    else:
+        # Never write quantity_on_hand from an edit: the instance was loaded
+        # before the form was submitted, and stock may have moved since.
+        # stock_fifo.py is the only writer of that field.
+        product.save(update_fields=_EDITABLE_PRODUCT_FIELDS)
+        product.quantity_on_hand = (
+            Product.objects.filter(pk=product.pk).values_list("quantity_on_hand", flat=True).get()
+        )
 
     if is_new:
         for field_name in PRICE_FIELDS:
@@ -263,12 +283,16 @@ def record_product_field_changes(product, before, user, request=None):
     entirely — no duplicate/no-op log rows."""
     created = []
     after = snapshot_product_fields(product)
+    price_changes = []
 
     for field_name in TRACKED_PRODUCT_FIELDS:
         old_value = before.get(field_name)
         new_value = after.get(field_name)
         if old_value == new_value:
             continue
+        if field_name in PRICE_FIELDS:
+            label = Product._meta.get_field(field_name).verbose_name.capitalize()
+            price_changes.append((label, old_value, new_value))
 
         action = InventoryActivityLog.Action.PRODUCT_UPDATED
         if field_name == "is_active" and old_value is True and new_value is False:
@@ -289,4 +313,8 @@ def record_product_field_changes(product, before, user, request=None):
             from apps.notifications.services import product_deactivated
 
             product_deactivated(product, user)
+    if price_changes:
+        from apps.notifications.services import product_prices_changed
+
+        product_prices_changed(product, user, price_changes)
     return created

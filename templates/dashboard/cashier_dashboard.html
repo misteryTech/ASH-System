@@ -13,11 +13,42 @@
 </div>
 
 <div class="row">
+  <div class="col-md-4">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">My Sales <span>| Today</span></h5>
+      <h6 class="fs-3">{{ my_sales_today.count }}</h6>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Revenue <span>| Today</span></h5>
+      <h6 class="fs-3">₱{{ my_sales_today.revenue|default:0|floatformat:"2g" }}</h6>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card info-card"><div class="card-body">
+      <h5 class="card-title">Items Sold <span>| Today</span></h5>
+      <h6 class="fs-3">{{ my_sales_today.items|default:0 }}</h6>
+    </div></div>
+  </div>
+</div>
+
+<div class="row">
   <div class="col-12">
     <div class="card">
-      <div class="card-body">
-        <h5 class="card-title"><i class="bi bi-cash-coin"></i> Point of Sale</h5>
-        <p class="text-muted mb-0">POS and sales processing will be available in Phase 3.</p>
+      <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3">
+        <div>
+          <h5 class="card-title py-0 mb-1"><i class="bi bi-cash-coin"></i> Point of Sale</h5>
+          <p class="text-muted mb-0">Search or scan products, add them to the cart, take payment and print the receipt.</p>
+        </div>
+        <div class="d-flex gap-2">
+          {% if can.pos_sell %}
+          <a href="{% url 'sales:pos' %}" class="btn btn-success btn-lg"><i class="bi bi-cart3 me-1"></i>Open POS</a>
+          <a href="{% url 'sales:sale_list' %}" class="btn btn-outline-secondary btn-lg">My Sales</a>
+          {% else %}
+          <span class="text-muted">The Administrator has not given your role access to the POS.</span>
+          {% endif %}
+        </div>
       </div>
     </div>
   </div>

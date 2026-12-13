@@ -1,0 +1,183 @@
+"""The public Shop page: customers browse the items, build an order and
+pay for it at the counter. No login; nothing here changes stock or money."""
+
+import hashlib
+import json
+
+from django.contrib import messages
+from django.http import HttpResponse, JsonResponse
+from django.db.models import Prefetch
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from apps.inventory.models import Category, ProductImage
+from apps.inventory.utils import generate_barcode_png
+from apps.store import qr
+from apps.store.shop_link import shop_url
+from apps.store.models import QueueVideo, ShopBanner, ShopBrand, ShopPaymentOption, StoreSettings
+
+from . import counter_orders
+from .models import CounterOrder
+from .services import unit_price
+
+SESSION_KEY = "shop_orders"  # tokens of the orders placed from this browser
+MAX_WAITING_PER_BROWSER = 3
+
+
+def _card(product):
+    images = list(product.images.all())  # prefetched
+    image = next((img for img in images if img.is_primary), images[0] if images else None)
+    price = unit_price(product)
+    stock = product.quantity_on_hand
+    return {
+        "id": product.pk,
+        "name": product.name,
+        "brand": product.brand.name if product.brand_id else "",
+        "brandId": product.brand_id,
+        "category": product.category_id,
+        "description": product.short_description,
+        "price": str(price),
+        "regular": str(product.selling_price) if price < product.selling_price else "",
+        "max": min(stock, counter_orders.MAX_QTY),  # what one order may ask for
+        "status": "out" if stock <= 0 else ("low" if stock <= product.reorder_level else "in"),
+        "image": image.image.url if image else "",
+        "unit": product.get_unit_of_measurement_display(),
+    }
+
+
+def shop_view(request):
+    products = (
+        counter_orders.shop_products()
+        .select_related("brand")
+        .prefetch_related(Prefetch("images", queryset=ProductImage.objects.order_by("-is_primary", "sort_order")))
+        .order_by("name")
+    )
+    cards = [_card(p) for p in products]
+    categories = Category.objects.filter(pk__in={c["category"] for c in cards}).order_by("name")
+    tokens = request.session.get(SESSION_KEY, [])
+    my_orders = list(CounterOrder.objects.filter(token__in=tokens, status=CounterOrder.Status.PENDING).order_by("-pk")[:3])
+    return render(request, "shop/home.html", {
+        "products_data": cards,
+        "categories": categories,
+        "my_orders": my_orders,
+        "banners": ShopBanner.objects.filter(is_active=True).select_related("brand"),
+        "shop_brands": ShopBrand.objects.filter(brand__is_active=True).select_related("brand"),
+        "payment_options": ShopPaymentOption.objects.filter(is_active=True),
+        "shop_settings": {"pageSize": StoreSettings.load().shop_page_size},
+    })
+
+
+@require_POST
+def place_order_view(request):
+    if request.POST.get("website"):  # hidden field: only bots fill it in
+        return redirect("shop:home")
+    tokens = request.session.get(SESSION_KEY, [])
+    waiting = CounterOrder.objects.filter(token__in=tokens, status=CounterOrder.Status.PENDING).count()
+    if waiting >= MAX_WAITING_PER_BROWSER:
+        messages.error(request, "You already have orders waiting at the counter. Please pay for them first.")
+        return redirect("shop:home")
+    try:
+        cart = json.loads(request.POST.get("cart") or "[]")
+        lines = [(item["id"], item["qty"]) for item in cart]
+    except (ValueError, TypeError, KeyError):
+        messages.error(request, "Your cart could not be read. Please refresh the page and try again.")
+        return redirect("shop:home")
+    try:
+        order = counter_orders.place_order(
+            lines=lines, name=request.POST.get("name", ""), phone=request.POST.get("phone", ""),
+            note=request.POST.get("note", ""),
+        )
+    except counter_orders.OrderError as exc:
+        messages.error(request, str(exc))
+        return redirect("shop:home")
+    request.session[SESSION_KEY] = (tokens + [order.token])[-10:]
+    return redirect(reverse("shop:order", args=[order.token]) + "?new=1")
+
+
+def order_state(order):
+    """What the customer's pages need to stay up to date."""
+    state = {"status": order.status, "label": order.get_status_display(), "serving": ""}
+    if order.status == CounterOrder.Status.PENDING and order.serving_at:
+        state["serving"] = order.serving_by_name or "The cashier"
+    if order.status == CounterOrder.Status.PAID and order.sale_id:
+        state["receipt"] = order.sale.receipt_number
+        state["total"] = f"{order.sale.total:,.2f}"
+    if order.status == CounterOrder.Status.CANCELLED:
+        state["reason"] = order.cancel_reason
+    return state
+
+
+def order_status_view(request, token):
+    """Polled by the order page and the Shop page's "waiting" notices."""
+    counter_orders.expire_old_orders()
+    order = get_object_or_404(CounterOrder.objects.select_related("sale"), token=token)
+    response = JsonResponse(order_state(order))
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def _queue_videos():
+    """The waiting-area playlist set on Administration → Shop Page."""
+    playlist = []
+    for v in QueueVideo.objects.filter(is_active=True):
+        if v.video:
+            playlist.append({"type": "file", "src": v.video.url, "title": v.title})
+        elif v.youtube_id:
+            playlist.append({"type": "youtube", "id": v.youtube_id, "title": v.title})
+    return playlist
+
+
+def _videos_version(playlist):
+    """Changes whenever the playlist changes, so open displays reload it."""
+    return hashlib.sha1(json.dumps([playlist, StoreSettings.load().queue_video_sound]).encode()).hexdigest()[:12]
+
+
+def queue_display_view(request):
+    """Full-screen queue board for a TV in the store (no login), with the
+    waiting-area videos beside the order numbers."""
+    playlist = _queue_videos()
+    return render(request, "shop/queue_display.html", {
+        "display_config": {
+            "stateUrl": reverse("shop:queue_state"),
+            "videos": playlist,
+            "videoSound": StoreSettings.load().queue_video_sound,
+            "videosVersion": _videos_version(playlist),
+        },
+    })
+
+
+def queue_state_view(request):
+    board = counter_orders.queue_board()
+    playlist = _queue_videos()
+    board.update({"videos": playlist, "videoSound": StoreSettings.load().queue_video_sound,
+                  "videosVersion": _videos_version(playlist)})
+    response = JsonResponse(board)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+
+def queue_qr_view(request):
+    """QR code on the queue board that opens the Shop on customers' phones.
+    It only ever holds the Shop address, so it is safe to serve publicly."""
+    response = HttpResponse(qr.to_png(shop_url(request), scale=8), content_type="image/png")
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def order_barcode_view(request, token):
+    order = get_object_or_404(CounterOrder, token=token)
+    response = HttpResponse(generate_barcode_png(order.scan_code), content_type="image/png")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
+
+
+def order_view(request, token):
+    counter_orders.expire_old_orders()
+    order = get_object_or_404(CounterOrder.objects.select_related("sale").prefetch_related("items"), token=token)
+    return render(request, "shop/order.html", {
+        "order": order,
+        "just_sent": request.GET.get("new") == "1",
+        "payment_options": ShopPaymentOption.objects.filter(is_active=True),
+    })

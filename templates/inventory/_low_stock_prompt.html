@@ -1,0 +1,38 @@
+{# Once-a-day Low Stock pop-up for Inventory users (apps/inventory/context_processors.py). #}
+<div class="modal fade" id="lowStockPrompt" tabindex="-1" aria-labelledby="lowStockPromptTitle" aria-hidden="true" data-low-stock-prompt>
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header bg-warning">
+        <h5 class="modal-title" id="lowStockPromptTitle"><i class="bi bi-exclamation-triangle-fill me-1"></i>
+          {{ low_stock_prompt.total }} product{{ low_stock_prompt.total|pluralize }} need{{ low_stock_prompt.total|pluralize:"s," }} restocking</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">These are at or below their reorder level. Suggested order = enough for the last 30 days of sales or twice the reorder level, whichever is more.</p>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Product</th><th class="text-end">On hand</th><th class="text-end">Reorder at</th><th class="text-end">Suggested</th><th>Last supplier</th><th></th></tr></thead>
+            <tbody>
+              {% for row in low_stock_prompt.rows %}
+              <tr>
+                <td><div class="fw-semibold">{{ row.product.name }}</div><div class="small text-muted">{{ row.product.sku }}{% if row.product.location %} · {{ row.product.location }}{% endif %}</div></td>
+                <td class="text-end">{% if row.out %}<span class="badge bg-danger">Out</span>{% else %}<span class="badge bg-warning text-dark">{{ row.on_hand }}</span>{% endif %}</td>
+                <td class="text-end">{{ row.reorder_level }}</td>
+                <td class="text-end fw-semibold">{{ row.suggested }}</td>
+                <td class="small">{% if row.last_batch.supplier %}{{ row.last_batch.supplier.name }}{% else %}—{% endif %}</td>
+                <td class="text-end"><a href="{% url 'inventory:product_detail' row.product.pk %}?receive={{ row.suggested }}" class="btn btn-sm btn-success text-nowrap"><i class="bi bi-box-arrow-in-down"></i> Receive</a></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if low_stock_prompt.more %}<p class="small text-muted mt-2 mb-0">…and {{ low_stock_prompt.more }} more on the Low Stock page.</p>{% endif %}
+      </div>
+      <div class="modal-footer">
+        <span class="small text-muted me-auto">Shown once a day. The Low Stock page is always in the sidebar.</span>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Remind me tomorrow</button>
+        <a href="{% url 'inventory:low_stock_list' %}" class="btn btn-primary"><i class="bi bi-list-check"></i> Open Low Stock list</a>
+      </div>
+    </div>
+  </div>
+</div>
