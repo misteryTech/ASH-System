@@ -39,6 +39,10 @@ class StoreSettings(models.Model):
         "Items per page", default=24, validators=[MinValueValidator(8), MaxValueValidator(96)],
         help_text="How many items the Shop page shows before the page numbers.",
     )
+    shop_show_prices = models.BooleanField(
+        "Show prices to customers", default=True,
+        help_text="Off: the Shop page, the customer's order and the order slip show no prices. The cashier still sees them, and customers see the total once they have paid.",
+    )
     # Address the Shop QR code opens. Blank: the server's own network address
     # is detected (see apps/store/shop_link.py).
     shop_public_url = models.URLField(

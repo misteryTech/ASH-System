@@ -109,6 +109,13 @@ class ShopPageForm(forms.ModelForm):
         widgets = {"shop_page_size": forms.NumberInput(attrs={"class": "form-control", "min": 8, "max": 96})}
 
 
+class ShopPricesForm(forms.ModelForm):
+    class Meta:
+        model = StoreSettings
+        fields = ["shop_show_prices"]
+        widgets = {"shop_show_prices": forms.CheckboxInput(attrs={"class": "form-check-input"})}
+
+
 class ShopBannerForm(forms.ModelForm):
     class Meta:
         model = ShopBanner

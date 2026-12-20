@@ -25,35 +25,40 @@ SESSION_KEY = "shop_orders"  # tokens of the orders placed from this browser
 MAX_WAITING_PER_BROWSER = 3
 
 
-def _card(product):
+def _card(product, show_prices):
     images = list(product.images.all())  # prefetched
     image = next((img for img in images if img.is_primary), images[0] if images else None)
-    price = unit_price(product)
     stock = product.quantity_on_hand
-    return {
+    card = {
         "id": product.pk,
         "name": product.name,
         "brand": product.brand.name if product.brand_id else "",
         "brandId": product.brand_id,
         "category": product.category_id,
         "description": product.short_description,
-        "price": str(price),
-        "regular": str(product.selling_price) if price < product.selling_price else "",
         "max": min(stock, counter_orders.MAX_QTY),  # what one order may ask for
         "status": "out" if stock <= 0 else ("low" if stock <= product.reorder_level else "in"),
         "image": image.image.url if image else "",
+        "images": [img.image.url for img in images],  # all of them, for the View button
         "unit": product.get_unit_of_measurement_display(),
     }
+    if show_prices:  # hidden prices are not sent to the browser at all
+        price = unit_price(product)
+        card["price"] = str(price)
+        card["regular"] = str(product.selling_price) if price < product.selling_price else ""
+    return card
 
 
 def shop_view(request):
+    store_settings = StoreSettings.load()
+    show_prices = store_settings.shop_show_prices
     products = (
         counter_orders.shop_products()
         .select_related("brand")
         .prefetch_related(Prefetch("images", queryset=ProductImage.objects.order_by("-is_primary", "sort_order")))
         .order_by("name")
     )
-    cards = [_card(p) for p in products]
+    cards = [_card(p, show_prices) for p in products]
     categories = Category.objects.filter(pk__in={c["category"] for c in cards}).order_by("name")
     tokens = request.session.get(SESSION_KEY, [])
     my_orders = list(CounterOrder.objects.filter(token__in=tokens, status=CounterOrder.Status.PENDING).order_by("-pk")[:3])
@@ -64,7 +69,8 @@ def shop_view(request):
         "banners": ShopBanner.objects.filter(is_active=True).select_related("brand"),
         "shop_brands": ShopBrand.objects.filter(brand__is_active=True).select_related("brand"),
         "payment_options": ShopPaymentOption.objects.filter(is_active=True),
-        "shop_settings": {"pageSize": StoreSettings.load().shop_page_size},
+        "show_prices": show_prices,
+        "shop_settings": {"pageSize": store_settings.shop_page_size, "showPrices": show_prices},
     })
 
 
@@ -178,6 +184,7 @@ def order_view(request, token):
     order = get_object_or_404(CounterOrder.objects.select_related("sale").prefetch_related("items"), token=token)
     return render(request, "shop/order.html", {
         "order": order,
+        "show_prices": order.status == CounterOrder.Status.PAID or StoreSettings.load().shop_show_prices,
         "just_sent": request.GET.get("new") == "1",
         "payment_options": ShopPaymentOption.objects.filter(is_active=True),
     })

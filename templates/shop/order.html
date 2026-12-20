@@ -42,7 +42,7 @@
       <div class="order-number my-2">#{{ order.code }}</div>
       <img src="{% url 'shop:order_barcode' order.token %}" alt="Order barcode {{ order.scan_code }}" class="order-barcode my-2">
       <div class="alert {% if order.serving_at %}alert-info{% else %}alert-warning{% endif %} mb-3" data-order-status="{% url 'shop:order_status' order.token %}" data-status="{{ order.status }}" data-reload>
-        <i class="bi bi-shop me-1"></i>Go to the counter, show this number (or the barcode) and pay <strong>₱{{ order.total|floatformat:"2g" }}</strong>.
+        <i class="bi bi-shop me-1"></i>Go to the counter, show this number (or the barcode) and pay{% if show_prices %} <strong>₱{{ order.total|floatformat:"2g" }}</strong>{% endif %}.
         <div class="fw-semibold mt-1{% if not order.serving_at %} d-none{% endif %}" data-live-serving><span class="spinner-grow spinner-grow-sm text-primary me-1" aria-hidden="true"></span><span data-live-who>{{ order.serving_by_name|default:"The cashier" }}</span> is checking your order now.</div>
       </div>
       <button type="button" class="btn btn-primary btn-lg rounded-pill px-4" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print order slip</button>
@@ -65,12 +65,12 @@
       <table class="table table-sm mb-0">
         <tbody>
           {% for item in order.items.all %}
-          <tr><td>{{ item.product_name }}<div class="small text-muted">{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}</div></td><td class="text-end text-nowrap">₱{{ item.line_total|floatformat:"2g" }}</td></tr>
+          <tr><td>{{ item.product_name }}<div class="small text-muted">{% if show_prices %}{{ item.quantity }} × ₱{{ item.unit_price|floatformat:"2g" }}{% endif %}</div></td><td class="text-end text-nowrap">{% if show_prices %}₱{{ item.line_total|floatformat:"2g" }}{% else %}× {{ item.quantity }}{% endif %}</td></tr>
           {% endfor %}
         </tbody>
-        <tfoot><tr class="fw-bold"><td>Total ({{ order.item_count }} item{{ order.item_count|pluralize }})</td><td class="text-end">₱{{ order.total|floatformat:"2g" }}</td></tr></tfoot>
+        <tfoot><tr class="fw-bold"><td>Total ({{ order.item_count }} item{{ order.item_count|pluralize }})</td><td class="text-end">{% if show_prices %}₱{{ order.total|floatformat:"2g" }}{% endif %}</td></tr></tfoot>
       </table>
-      {% if order.status == "PENDING" %}<div class="small text-muted mt-2">Final prices are confirmed by the cashier when you pay.</div>{% endif %}
+      {% if order.status == "PENDING" %}<div class="small text-muted mt-2">{% if show_prices %}Final prices are confirmed by the cashier when you pay.{% else %}The cashier will tell you the price at the counter.{% endif %}</div>{% endif %}
     </div>
   </div>
   <div class="text-center mt-3"><a href="{% url 'shop:home' %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left"></i> Back to the shop</a></div>
@@ -88,17 +88,17 @@
   <table>
     {% for item in order.items.all %}
     <tr><td colspan="2">{{ item.product_name }}</td></tr>
-    <tr><td>&nbsp;&nbsp;{{ item.quantity }} x ₱{{ item.unit_price|floatformat:"2g" }}</td><td class="r">₱{{ item.line_total|floatformat:"2g" }}</td></tr>
+    <tr><td>&nbsp;&nbsp;{% if show_prices %}{{ item.quantity }} x ₱{{ item.unit_price|floatformat:"2g" }}{% else %}Qty{% endif %}</td><td class="r">{% if show_prices %}₱{{ item.line_total|floatformat:"2g" }}{% else %}{{ item.quantity }}{% endif %}</td></tr>
     {% endfor %}
   </table>
   <hr>
-  <table><tr><td><strong>TOTAL ({{ order.item_count }} item{{ order.item_count|pluralize }})</strong></td><td class="r"><strong>₱{{ order.total|floatformat:"2g" }}</strong></td></tr></table>
+  <table><tr><td><strong>TOTAL ({{ order.item_count }} item{{ order.item_count|pluralize }})</strong></td><td class="r">{% if show_prices %}<strong>₱{{ order.total|floatformat:"2g" }}</strong>{% endif %}</td></tr></table>
   {% if order.note %}<div>Note: {{ order.note }}</div>{% endif %}
   <hr>
   <img class="bc" src="{% url 'shop:order_barcode' order.token %}" alt="{{ order.scan_code }}">
   <div class="center">Show this slip at the counter.</div>
   {% if payment_options %}<div class="center">We accept: {% for pay in payment_options %}{{ pay.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
-  <div class="center">Prices are confirmed when you pay.<br>Valid today only.</div>
+  <div class="center">{% if show_prices %}Prices are confirmed when you pay.{% else %}Ask the cashier for the price.{% endif %}<br>Valid today only.</div>
 </div>
 {% endif %}
 <script src="{% versioned_static 'assets/js/shop_live.js' %}"></script>

@@ -7,7 +7,7 @@ from apps.accounts.decorators import admin_required
 
 from . import qr
 from .forms import (
-    QueueVideoForm, QueueVideoSoundForm, ShopBannerForm, ShopBrandForm, ShopPageForm, ShopPaymentOptionForm,
+    QueueVideoForm, QueueVideoSoundForm, ShopBannerForm, ShopBrandForm, ShopPageForm, ShopPaymentOptionForm, ShopPricesForm,
     BackupSettingsForm, ShopQRForm, StoreSettingsForm,
 )
 from .models import QueueVideo, ShopBanner, ShopBrand, ShopPaymentOption, StoreSettings
@@ -40,7 +40,7 @@ def _delete_file(field_file):
 
 @admin_required
 def shop_page_view(request):
-    """What the public Shop page shows: banners, brands and items per page."""
+    """What the public Shop page shows: banners, brands, prices and items per page."""
     settings_obj = StoreSettings.load()
     size_form = ShopPageForm(instance=settings_obj)
     brand_form = ShopBrandForm()
@@ -52,6 +52,13 @@ def shop_page_view(request):
                 size_form.instance.updated_by = request.user
                 size_form.save()
                 messages.success(request, "Items per page saved.")
+                return redirect("store:shop_page")
+        elif action == "prices":
+            prices_form = ShopPricesForm(request.POST, instance=settings_obj)
+            if prices_form.is_valid():
+                prices_form.instance.updated_by = request.user
+                shown = prices_form.save().shop_show_prices
+                messages.success(request, "Prices now show on the Shop page." if shown else "Prices are now hidden on the Shop page.")
                 return redirect("store:shop_page")
         elif action == "video_sound":
             sound_form = QueueVideoSoundForm(request.POST, instance=settings_obj)
@@ -69,6 +76,7 @@ def shop_page_view(request):
         messages.error(request, "Please correct the errors below.")
     return render(request, "store/shop_page.html", {
         "size_form": size_form,
+        "prices_form": ShopPricesForm(instance=settings_obj),
         "brand_form": brand_form,
         "banners": ShopBanner.objects.select_related("brand"),
         "brands": ShopBrand.objects.select_related("brand"),

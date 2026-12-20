@@ -10,6 +10,7 @@
   const products = JSON.parse(document.getElementById("shop-products").textContent);
   const settings = JSON.parse(document.getElementById("shop-settings").textContent);
   const PAGE_SIZE = settings.pageSize || 24;
+  const SHOW_PRICES = settings.showPrices !== false; // off: products carry no price
   const byId = new Map(products.map((p) => [p.id, p]));
   const el = (id) => document.getElementById(id);
   const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
@@ -157,6 +158,10 @@
       i.alt = p.name;
       i.loading = "lazy";
       img.append(i);
+      img.classList.add("has-view");
+      img.addEventListener("click", () => openViewer(p));
+      // A click on the button bubbles up to the picture, which opens the viewer.
+      img.append(button("btn-view", '<i class="bi bi-arrows-fullscreen"></i> View', "View pictures of " + p.name, () => {}));
     } else {
       img.append(node("i", "bi bi-box-seam"));
     }
@@ -169,11 +174,13 @@
     const body = node("div", "card-body p-3 d-flex flex-column");
     if (p.brand) body.append(node("div", "shop-brand-name", p.brand));
     body.append(node("div", "shop-name", p.name));
-    const price = node("div", "mt-1");
-    price.append(node("span", "shop-price", money(cents(p.price))));
-    if (p.regular) price.append(node("del", "small text-muted ms-1", money(cents(p.regular))));
-    if (p.unit) price.append(node("span", "small text-muted ms-1", "/ " + p.unit.toLowerCase()));
-    body.append(price);
+    if (SHOW_PRICES) {
+      const price = node("div", "mt-1");
+      price.append(node("span", "shop-price", money(cents(p.price))));
+      if (p.regular) price.append(node("del", "small text-muted ms-1", money(cents(p.regular))));
+      if (p.unit) price.append(node("span", "small text-muted ms-1", "/ " + p.unit.toLowerCase()));
+      body.append(price);
+    }
     if (p.status !== "low") {
       const [label, cls] = STATUS[p.status];
       body.append(node("div", "small " + cls, label));
@@ -208,6 +215,54 @@
     renderPages(last);
   }
 
+  // ---------- big picture viewer ----------
+
+  let viewed = []; // the pictures of the item being viewed
+  let viewedAt = 0;
+
+  function openViewer(p) {
+    viewed = p.images;
+    el("viewer-name").textContent = p.name;
+    el("viewer-price").textContent = SHOW_PRICES ? money(cents(p.price)) : "";
+    el("viewer-image").alt = p.name;
+    const several = viewed.length > 1;
+    ["viewer-prev", "viewer-next", "viewer-count", "viewer-thumbs"].forEach((id) => el(id).classList.toggle("d-none", !several));
+    el("viewer-thumbs").replaceChildren(...viewed.map((src, i) => {
+      const b = button("", "", `Picture ${i + 1}`, () => showPicture(i));
+      const img = node("img");
+      img.src = src;
+      img.alt = "";
+      b.append(img);
+      return b;
+    }));
+    showPicture(0);
+    bootstrap.Modal.getOrCreateInstance(el("shopViewer")).show();
+  }
+
+  function showPicture(i) {
+    viewedAt = (i + viewed.length) % viewed.length; // past the last one: back to the first
+    el("viewer-image").src = viewed[viewedAt];
+    el("viewer-count").textContent = `${viewedAt + 1} of ${viewed.length}`;
+    Array.from(el("viewer-thumbs").children).forEach((b, n) => b.classList.toggle("active", n === viewedAt));
+  }
+
+  el("viewer-prev").addEventListener("click", () => showPicture(viewedAt - 1));
+  el("viewer-next").addEventListener("click", () => showPicture(viewedAt + 1));
+  el("shopViewer").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") showPicture(viewedAt - 1);
+    if (e.key === "ArrowRight") showPicture(viewedAt + 1);
+  });
+  let touchX = null; // swipe on phones
+  el("viewer-stage").addEventListener("touchstart", (e) => {
+    touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
+  }, { passive: true });
+  el("viewer-stage").addEventListener("touchend", (e) => {
+    if (touchX === null) return;
+    const moved = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(moved) > 40) showPicture(viewedAt + (moved < 0 ? 1 : -1));
+  });
+
   // ---------- order panel ----------
 
   function renderCart() {
@@ -215,9 +270,10 @@
       const p = byId.get(l.id);
       const row = node("div", "shop-line");
       const top = node("div", "d-flex justify-content-between gap-2");
-      top.append(node("span", "fw-semibold small", p.name), node("span", "small fw-semibold text-nowrap", money(cents(p.price) * l.qty)));
+      top.append(node("span", "fw-semibold small", p.name));
+      if (SHOW_PRICES) top.append(node("span", "small fw-semibold text-nowrap", money(cents(p.price) * l.qty)));
       const bottom = node("div", "d-flex justify-content-between align-items-center mt-1");
-      bottom.append(node("span", "small text-muted", money(cents(p.price)) + " each"));
+      bottom.append(node("span", "small text-muted", SHOW_PRICES ? money(cents(p.price)) + " each" : ""));
       const right = node("div", "d-flex align-items-center gap-2");
       right.append(stepper(p, true));
       right.append(button("btn btn-sm btn-link text-danger p-0", '<i class="bi bi-trash"></i>', "Remove " + p.name, () => setQty(p.id, 0)));
@@ -227,8 +283,11 @@
     });
     el("shop-cart-lines").replaceChildren(...lines);
     const units = cart.reduce((s, l) => s + l.qty, 0);
-    const total = cart.reduce((s, l) => s + cents(byId.get(l.id).price) * l.qty, 0);
-    el("shop-total").textContent = money(total);
+    if (SHOW_PRICES) {
+      const total = money(cart.reduce((s, l) => s + cents(byId.get(l.id).price) * l.qty, 0));
+      el("shop-total").textContent = total;
+      el("shop-bar-total").textContent = total;
+    }
     el("shop-cart-empty").classList.toggle("d-none", cart.length > 0);
     el("shop-submit").disabled = cart.length === 0;
     const count = el("shop-cart-count");
@@ -236,7 +295,6 @@
     count.classList.toggle("d-none", units === 0);
     const itemsText = units ? `${units} item${units === 1 ? "" : "s"}` : "No items yet";
     el("shop-panel-count").textContent = units ? itemsText : "0 items";
-    el("shop-bar-total").textContent = money(total);
     el("shop-bar-count").textContent = itemsText;
     el("shop-cart-field").value = JSON.stringify(cart);
   }

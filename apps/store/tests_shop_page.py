@@ -82,8 +82,41 @@ class ShopPageAdminTests(TestCase):
         self.assertContains(resp, 'id="shopBanners"')
         self.assertContains(resp, "Shop by brand")
         self.assertContains(resp, f'data-brand="{self.brand.pk}"', count=2)  # banner button + brand tile
-        self.assertEqual(resp.context["shop_settings"], {"pageSize": 16})
+        self.assertEqual(resp.context["shop_settings"], {"pageSize": 16, "showPrices": True})
         self.assertEqual(resp.context["products_data"][0]["brandId"], self.brand.pk)
+
+    def test_prices_can_be_hidden(self):
+        from apps.sales.models import CounterOrder
+
+        product = make_product(name="Bosch Wiper", selling_price=777, quantity_on_hand=5)
+        self.client.post(reverse("store:shop_page"), {"action": "prices"})  # switched off
+        self.assertFalse(StoreSettings.load().shop_show_prices)
+        self.client.logout()
+        resp = self.client.get("/")
+        self.assertNotIn("price", resp.context["products_data"][0])
+        self.assertNotContains(resp, "777")
+        resp = self.client.post(reverse("shop:place_order"), {"cart": f'[{{"id": {product.pk}, "qty": 1}}]'}, follow=True)
+        order = CounterOrder.objects.get()
+        self.assertEqual(order.total, 777)  # the cashier still gets the price
+        self.assertContains(resp, "Bosch Wiper")
+        self.assertNotContains(resp, "777.00")
+        self.assertNotContains(self.client.get("/"), "777.00")  # the "waiting" notice
+
+        self.client.force_login(self.admin)
+        self.client.post(reverse("store:shop_page"), {"action": "prices", "shop_show_prices": "on"})
+        self.assertContains(self.client.get("/"), "777.00")
+        self.assertContains(self.client.get(reverse("shop:order", args=[order.token])), "777.00")
+
+    def test_all_pictures_are_sent_main_one_first(self):
+        from apps.inventory.models import ProductImage
+
+        product = make_product(name="Bosch Wiper")
+        ProductImage.objects.create(product=product, image=png("side.png"), sort_order=0)
+        main = ProductImage.objects.create(product=product, image=png("main.png"), sort_order=1, is_primary=True)
+        card = self.client.get("/").context["products_data"][0]
+        self.assertEqual(len(card["images"]), 2)
+        self.assertEqual(card["images"][0], main.image.url)
+        self.assertEqual(card["image"], main.image.url)
 
     def test_front_page_without_banners_shows_welcome(self):
         self.client.logout()
