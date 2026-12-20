@@ -1,0 +1,148 @@
+{% extends 'base/base.html' %}
+{% load asset_tags %}
+
+{% block title %}Product Catalog{% endblock %}
+{% block page_title %}Product Catalog{% endblock %}
+{% block breadcrumb %}Product Catalog{% endblock %}
+
+{% block extra_css %}
+<style>
+  .cat-card { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; text-align: left; overflow: hidden; background: #fff; border-radius: .6rem;
+              box-shadow: 0 0 20px rgba(1, 41, 112, .1); display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+  .cat-card:hover, .cat-card:focus-visible { transform: translateY(-3px); box-shadow: 0 8px 26px rgba(1, 41, 112, .2); }
+  .cat-img { width: 100%; aspect-ratio: 4 / 3; background: #f1f4fa; display: grid; place-items: center; overflow: hidden; }
+  .cat-img img { width: 100%; height: 100%; object-fit: contain; }
+  .cat-img i { font-size: 2.6rem; color: #b5bfd3; }
+  .cat-name { font-weight: 600; color: #012970; line-height: 1.3; overflow-wrap: anywhere; }
+  .cat-price { font-size: 1.15rem; font-weight: 700; color: #4154f1; }
+  .cat-stage { height: min(50vh, 420px); background: #f1f4fa; border-radius: .6rem; display: grid; place-items: center; overflow: hidden; }
+  .cat-stage img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  .cat-stage i { font-size: 4rem; color: #b5bfd3; }
+  .cat-thumbs button { width: 64px; height: 64px; padding: 2px; border: 2px solid #dfe5f0; border-radius: .5rem; background: #fff; }
+  .cat-thumbs button.active { border-color: #4154f1; }
+  .cat-thumbs img { width: 100%; height: 100%; object-fit: contain; }
+  .cat-details th { width: 42%; font-weight: 600; color: #6c757d; }
+  .cat-details td { overflow-wrap: anywhere; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pt-3">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-lg-4"><input type="search" name="q" class="form-control" placeholder="Search name, SKU, barcode, part number, brand" aria-label="Search" value="{{ query }}"></div>
+      <div class="col-sm-4 col-lg-2">
+        <select name="category" class="form-select" aria-label="Category">
+          <option value="">All categories</option>
+          {% for c in categories %}<option value="{{ c.pk }}"{% if category_filter == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-lg-2">
+        <select name="brand" class="form-select" aria-label="Brand">
+          <option value="">All brands</option>
+          {% for b in brands %}<option value="{{ b.pk }}"{% if brand_filter == b.pk|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-lg-2">
+        <select name="stock" class="form-select" aria-label="Stock">
+          <option value="">Any stock</option>
+          <option value="in"{% if stock_filter == "in" %} selected{% endif %}>In stock</option>
+          <option value="low"{% if stock_filter == "low" %} selected{% endif %}>Low stock</option>
+          <option value="out"{% if stock_filter == "out" %} selected{% endif %}>Out of stock</option>
+        </select>
+      </div>
+      <div class="col-lg-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill"><i class="bi bi-search me-1"></i>Search</button>
+        {% if filtered %}<a href="{% url 'inventory:catalog' %}" class="btn btn-outline-secondary" title="Clear" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<p class="small text-muted">{{ page_obj.paginator.count }} product{{ page_obj.paginator.count|pluralize }}. Click one to see its details.</p>
+
+<div class="row g-3">
+  {% for product in page_obj %}
+  <div class="col-6 col-md-4 col-xl-3">
+    <button type="button" class="cat-card" data-catalog-item data-name="{{ product.name }}" aria-haspopup="dialog">
+      <span class="cat-img">{% if product.pictures %}<img src="{{ product.pictures.0.image.url }}" alt="" loading="lazy">{% else %}<i class="bi bi-box-seam"></i>{% endif %}</span>
+      <span class="p-3 d-flex flex-column flex-grow-1 w-100">
+        <span class="small text-muted">{{ product.brand.name|default:product.category.name }}</span>
+        <span class="cat-name mb-2">{{ product.name }}</span>
+        <span class="mt-auto"><span class="cat-price">₱{{ product.price_now|floatformat:"2g" }}</span>{% if product.on_sale %} <del class="small text-muted">₱{{ product.selling_price|floatformat:"2g" }}</del>{% endif %}</span>
+        <span class="mt-1">{% include "inventory/_catalog_stock.html" %}</span>
+      </span>
+    </button>
+    <template>
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="cat-stage">{% if product.pictures %}<img src="{{ product.pictures.0.image.url }}" alt="{{ product.name }}" data-catalog-main>{% else %}<i class="bi bi-box-seam"></i>{% endif %}</div>
+          {% if product.pictures|length > 1 %}
+          <div class="cat-thumbs d-flex flex-wrap justify-content-center gap-2 mt-2">
+            {% for picture in product.pictures %}<button type="button" data-catalog-thumb="{{ picture.image.url }}"{% if forloop.first %} class="active"{% endif %} aria-label="Picture {{ forloop.counter }}"><img src="{{ picture.image.url }}" alt=""></button>{% endfor %}
+          </div>
+          {% endif %}
+          {% if product.description or product.short_description %}
+          <h6 class="fw-bold mt-3">Description</h6>
+          <div>{{ product.description|default:product.short_description|linebreaksbr }}</div>
+          {% endif %}
+          {% if product.fits %}
+          <h6 class="fw-bold mt-3">Fits</h6>
+          <ul class="mb-0 ps-3">{% for line in product.fits %}<li>{{ line }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+        <div class="col-lg-6">
+          <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+            <span class="cat-price fs-3">₱{{ product.price_now|floatformat:"2g" }}</span>
+            {% if product.on_sale %}<del class="text-muted">₱{{ product.selling_price|floatformat:"2g" }}</del>{% endif %}
+            <span class="text-muted">/ {{ product.get_unit_of_measurement_display|lower }}</span>
+            {% include "inventory/_catalog_stock.html" %}
+          </div>
+          <h6 class="fw-bold">Prices</h6>
+          <table class="table table-sm cat-details" data-no-details><tbody>
+            <tr><th scope="row">Selling price</th><td>₱{{ product.selling_price|floatformat:"2g" }}</td></tr>
+            {% if product.discounted_price %}<tr><th scope="row">Discounted price</th><td>₱{{ product.discounted_price|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if product.wholesale_price %}<tr><th scope="row">Wholesale price</th><td>₱{{ product.wholesale_price|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if product.retail_price %}<tr><th scope="row">Retail price</th><td>₱{{ product.retail_price|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if product.suggested_retail_price %}<tr><th scope="row">Suggested retail price</th><td>₱{{ product.suggested_retail_price|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if product.minimum_selling_price %}<tr><th scope="row">Minimum selling price</th><td>₱{{ product.minimum_selling_price|floatformat:"2g" }}</td></tr>{% endif %}
+            {% if can.cost_monitor_view %}
+            <tr><th scope="row">Cost price</th><td>{% if product.cost_price %}₱{{ product.cost_price|floatformat:"2g" }}{% else %}Not set{% endif %}</td></tr>
+            {% if product.margin is not None %}<tr><th scope="row">Profit per unit</th><td class="{% if product.profit <= 0 %}text-danger{% else %}text-success{% endif %} fw-semibold">₱{{ product.profit|floatformat:"2g" }} ({{ product.margin|floatformat:1 }}%)</td></tr>{% endif %}
+            {% endif %}
+          </tbody></table>
+          <h6 class="fw-bold">Details</h6>
+          <table class="table table-sm cat-details mb-0" data-no-details><tbody>
+            {% for label, value in product.details %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
+          </tbody></table>
+          {% if can.products_view %}<a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-primary mt-3"><i class="bi bi-box-arrow-up-right me-1"></i>Open full product page</a>{% endif %}
+        </div>
+      </div>
+    </template>
+  </div>
+  {% empty %}
+  <div class="col-12 text-center text-muted py-5"><i class="bi bi-search fs-2 d-block mb-2"></i>No products found.</div>
+  {% endfor %}
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="mt-4" aria-label="Catalog pages">
+  <ul class="pagination justify-content-center">
+    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+<div class="modal fade" id="catalogModal" tabindex="-1" aria-labelledby="catalogModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title fw-bold" id="catalogModalTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" id="catalogModalBody"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% versioned_static 'assets/js/catalog.js' %}"></script>{% endblock %}

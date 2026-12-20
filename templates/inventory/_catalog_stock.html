@@ -1,0 +1,3 @@
+{% if product.quantity_on_hand == 0 %}<span class="badge bg-danger">Out of stock</span>
+{% elif product.quantity_on_hand <= product.reorder_level %}<span class="badge bg-warning text-dark">Low: {{ product.quantity_on_hand }} left</span>
+{% else %}<span class="badge bg-success">{{ product.quantity_on_hand }} in stock</span>{% endif %}

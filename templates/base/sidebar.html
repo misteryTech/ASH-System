@@ -86,13 +86,22 @@
     </li><!-- End Notifications Nav -->
     {% endif %}
 
+    {% if request.user.is_owner or request.user.is_administrator or request.user.is_superuser %}
+    <li class="nav-item">
+      <a class="nav-link {% if un != 'catalog' %}collapsed{% endif %}" href="{% url 'inventory:catalog' %}">
+        <i class="bi bi-images"></i>
+        <span>Product Catalog</span>
+      </a>
+    </li><!-- End Catalog Nav -->
+    {% endif %}
+
     {% if can.products_view or can.inventory_manage or can.incoming_stock_view or can.cost_monitor_view or can.activity_log_view %}
     {# Built from Roles & Permissions. Administrators find the activity log under Administration. #}
     <li class="nav-item">
-      <a class="nav-link {% if app == 'inventory' and un != 'activity_log_list' or app == 'inventory' and not request.user.is_administrator and not request.user.is_superuser %}{% else %}collapsed{% endif %}" data-bs-target="#inventory-nav" data-bs-toggle="collapse" href="#">
+      <a class="nav-link {% if app == 'inventory' and un != 'catalog' and un != 'activity_log_list' or app == 'inventory' and un != 'catalog' and not request.user.is_administrator and not request.user.is_superuser %}{% else %}collapsed{% endif %}" data-bs-target="#inventory-nav" data-bs-toggle="collapse" href="#">
         <i class="bi bi-box-seam"></i><span>Inventory</span><i class="bi bi-chevron-down ms-auto"></i>
       </a>
-      <ul id="inventory-nav" class="nav-content collapse {% if app == 'inventory' and un != 'activity_log_list' or app == 'inventory' and not request.user.is_administrator and not request.user.is_superuser %}show{% endif %}" data-bs-parent="#sidebar-nav">
+      <ul id="inventory-nav" class="nav-content collapse {% if app == 'inventory' and un != 'catalog' and un != 'activity_log_list' or app == 'inventory' and un != 'catalog' and not request.user.is_administrator and not request.user.is_superuser %}show{% endif %}" data-bs-parent="#sidebar-nav">
         {% if can.products_view %}
         <li>
           <a href="{% url 'inventory:product_list' %}" class="{% if app == 'inventory' and 'product_' in un and 'barcode' not in un %}active{% endif %}">
