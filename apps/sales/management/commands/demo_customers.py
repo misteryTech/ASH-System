@@ -100,7 +100,7 @@ class Command(BaseCommand):
             sales.delete()
             payments.delete()
             customers.delete()  # their logs go with them
-            Product.objects.filter(sku=DEMO_SKU).delete()
+            Product.all_objects.filter(sku=DEMO_SKU).delete()
             Category.objects.filter(name=DEMO_CATEGORY, products__isnull=True).delete()
         self.stdout.write(self.style.SUCCESS(
             f"Removed {counts[2]} sample customers, {counts[0]} sample sales and {counts[1]} payments."
@@ -120,7 +120,7 @@ class Command(BaseCommand):
             category, _ = Category.objects.get_or_create(
                 name=DEMO_CATEGORY, parent=None, defaults={"normalized_name": DEMO_CATEGORY.lower()}
             )
-            self.product, _ = Product.objects.get_or_create(
+            self.product, _ = Product.all_objects.get_or_create(
                 sku=DEMO_SKU,
                 defaults={
                     "name": "Sample Item (demo)", "normalized_name": "sample item (demo)", "category": category,

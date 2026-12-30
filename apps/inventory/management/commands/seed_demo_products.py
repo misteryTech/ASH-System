@@ -88,7 +88,7 @@ class Command(BaseCommand):
         created = skipped = 0
 
         for sku, name, category_name, brand_name, unit, cost, selling, discounted, reorder, deliveries in PRODUCTS:
-            if Product.objects.filter(sku=sku).exists():
+            if Product.all_objects.filter(sku=sku).exists():
                 skipped += 1
                 continue
             with transaction.atomic():

@@ -4,7 +4,7 @@ from datetime import date
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, DateField, DateTimeField, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.db.models.functions import Cast, Coalesce
 from django.forms import model_to_dict
@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.accounts.models import User
-from apps.accounts.permissions import Permission, permission_required
+from apps.accounts.permissions import Permission, has_full_access, permission_required, user_can
 from apps.notifications import services as notify
 
 from .forms import (
@@ -84,6 +84,7 @@ from .services import (
 )
 from .stock_fifo import FIFO_ORDER, receive_stock
 from .catalog import old_physical_details
+from . import trash
 from .cost_monitor import cost_monitor_counts, cost_monitor_rows, inventory_value, stock_cost_summary
 from .permissions import cost_monitor_view_required
 from . import label_printing
@@ -206,7 +207,7 @@ def category_toggle(request, pk):
 def location_list(request):
     query = request.GET.get("q", "").strip()
     items = StorageLocation.objects.annotate(
-        product_count=Count("products", distinct=True),
+        product_count=Count("products", filter=Q(products__deleted_at=None), distinct=True),
         stock_on_hand=Sum("batches__quantity_remaining"),
     )
     if query:
@@ -238,7 +239,7 @@ def location_edit(request, pk):
             messages.success(request, f"Location '{location}' updated.")
             return redirect("inventory:location_list")
         messages.error(request, "Please correct the errors below.")
-    products = location.products.order_by("name")
+    products = location.products.filter(deleted_at=None).order_by("name")
     areas = StorageLocation.objects.exclude(area="").values_list("area", flat=True).distinct().order_by("area")
     return render(
         request,
@@ -323,6 +324,76 @@ def supplier_toggle(request, pk):
 # ---------- Products ----------
 
 
+def _can_purge(request):
+    """Deleting for good is for the Owner and Administrators."""
+    return has_full_access(request.user) or request.user.is_owner
+
+
+def _can_use_trash(request):
+    return _can_purge(request) or user_can(request.user, Permission.INVENTORY_MANAGE, request)
+
+
+@inventory_manage_required
+def product_delete(request, pk):
+    """Move a product to the Trash; with "whole", its main product with all variations."""
+    product = get_object_or_404(Product.objects.select_related("variation_group"), pk=pk)
+    if request.method != "POST":
+        return redirect("inventory:product_detail", pk=pk)
+    group = product.variation_group if request.POST.get("whole") else None
+    moved = trash.move_to_trash(group.live_products if group else [product], request.user, request=request)
+    name = f"{group.name}' and its {len(moved)} variation(s)" if group else f"{product.name}'"
+    messages.success(request, f"'{name} moved to the Trash. You can restore it from there.")
+    return redirect("inventory:product_list")
+
+
+@inventory_view_required
+def product_trash(request):
+    if not _can_use_trash(request):
+        raise PermissionDenied
+    query = request.GET.get("q", "").strip()
+    products = trash.trashed_products().select_related("category", "variation_group", "deleted_by").order_by("-deleted_at", "pk")
+    if query:
+        products = products.filter(Q(name__icontains=query) | Q(sku__icontains=query) | Q(barcode_number__icontains=query))
+    return render(request, "inventory/product_trash.html", {
+        "page_obj": Paginator(products, 25).get_page(request.GET.get("page")),
+        "query": query,
+        "can_purge": _can_purge(request),
+    })
+
+
+def _trash_action(request, action, done):
+    """Run `action` for the clicked row ("only") or the ticked ones ("ids")."""
+    if request.method == "POST":
+        ids = [request.POST["only"]] if request.POST.get("only") else request.POST.getlist("ids")
+        products = list(trash.trashed_products().filter(pk__in=[int(i) for i in ids if i.isdecimal()]).order_by("pk"))
+        succeeded = []
+        for product in products:
+            try:
+                action(product, request.user, request=request)
+                succeeded.append(product.name)
+            except trash.TrashError as exc:
+                messages.error(request, str(exc))
+        if succeeded:
+            messages.success(request, f"'{succeeded[0]}' {done}." if len(succeeded) == 1 else f"{len(succeeded)} products {done}.")
+        elif not products:
+            messages.warning(request, "Select at least one product in the Trash.")
+    return redirect("inventory:product_trash")
+
+
+@inventory_view_required
+def product_restore(request):
+    if not _can_use_trash(request):
+        raise PermissionDenied
+    return _trash_action(request, trash.restore, "restored")
+
+
+@inventory_view_required
+def product_purge(request):
+    if not _can_purge(request):
+        raise PermissionDenied
+    return _trash_action(request, trash.delete_permanently, "deleted permanently")
+
+
 @inventory_view_required
 def product_list(request):
     query, _ = split_label_code(request.GET.get("q", ""))  # a scanned label works as a search
@@ -357,6 +428,8 @@ def product_list(request):
         "category_filter": category_filter,
         "status_filter": status_filter,
         "categories": Category.objects.filter(is_active=True),
+        "can_trash": _can_use_trash(request),
+        "trash_count": trash.trashed_products().count(),
     }
     return render(request, "inventory/product_list.html", context)
 
@@ -418,7 +491,7 @@ def _product_form_page(request, **context):
             .values_list("variation_name", flat=True).distinct()
         )
     elif context["product"].variation_group:
-        siblings = list(context["product"].variation_group.products.prefetch_related("images").order_by("pk"))
+        siblings = list(context["product"].variation_group.live_products.prefetch_related("images").order_by("pk"))
         for variation in siblings:
             variation.picture = main_picture(variation)
         context["siblings"] = siblings
@@ -489,7 +562,7 @@ def _register_variations(request, base, products, specs, images_form, source, ex
                 save_product_images(group, images_form)
             else:
                 group = source.variation_group or convert_to_variation(source, existing_variation)
-            registered = list(group.products.select_related("manufacturer"))
+            registered = list(group.live_products.select_related("manufacturer"))
             keys = {variation_key(product) for product in registered}
             labels = variation_labels([product for _, product in products] + registered)
             for (row, product), label in zip(products, labels):
@@ -623,7 +696,7 @@ def product_create(request):
 
 @inventory_manage_required
 def product_edit(request, pk):
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     group = product.variation_group
     # A variation shows the images of its main product, and its own single photo.
     current_images = get_image_slots(group or product)
@@ -681,7 +754,7 @@ def main_product_edit(request, pk):
     if group is None:
         return redirect("inventory:product_edit", pk=pk)
     variations = list(
-        group.products.select_related("category", "brand", "manufacturer").prefetch_related("images").order_by("pk")
+        group.live_products.select_related("category", "brand", "manufacturer").prefetch_related("images").order_by("pk")
     )
     posted = [request.POST, request.FILES] if request.method == "POST" else []
     form = MainProductForm(*posted[:1], group=group, variations=variations)
@@ -710,6 +783,9 @@ def main_product_edit(request, pk):
 
 @inventory_view_required
 def product_detail(request, pk):
+    if (deleted := Product.all_objects.filter(pk=pk, deleted_at__isnull=False).first()) is not None:
+        messages.info(request, f"'{deleted.name}' is in the Trash.")  # e.g. from an old link or the activity log
+        return redirect("inventory:product_trash" if _can_use_trash(request) else "inventory:product_list")
     product = get_object_or_404(
         Product.objects.select_related("category", "brand", "manufacturer", "variation_group").prefetch_related(
             "images",
@@ -734,7 +810,7 @@ def product_detail(request, pk):
 
     variations = []
     if product.variation_group:
-        variations = list(product.variation_group.products.select_related("manufacturer").prefetch_related("images").order_by("pk"))
+        variations = list(product.variation_group.live_products.select_related("manufacturer").prefetch_related("images").order_by("pk"))
         for variation in variations:
             variation.picture = main_picture(variation)
 
@@ -762,7 +838,7 @@ def product_detail(request, pk):
 @inventory_manage_required
 def product_add_stock(request, pk):
     """Receive Stock (kept at the old Add Stock URL): creates one FIFO batch."""
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     if request.method == "POST":
         form = StockAddForm(request.POST, product=product)
         if form.is_valid():
@@ -804,7 +880,7 @@ def product_add_stock(request, pk):
 @inventory_manage_required
 def product_change_picture(request, pk):
     """Change a variation's main picture from the variations list. POST image -> JSON {url}."""
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     if request.method != "POST":
         return JsonResponse({"error": "POST only."}, status=405)
     form = ProductImageForm(request.POST, request.FILES)
@@ -816,7 +892,7 @@ def product_change_picture(request, pk):
 
 @inventory_manage_required
 def product_image_upload(request, pk):
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     if request.method == "POST":
         form = ProductImageForm(request.POST, request.FILES)
         if product.variation_group_id and form.is_valid():
@@ -846,7 +922,7 @@ def product_image_upload(request, pk):
 
 @inventory_manage_required
 def product_image_delete(request, pk, image_id):
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     image = get_object_or_404(ProductImage, pk=image_id, product=product)
     if request.method == "POST":
         was_primary = image.is_primary
@@ -862,7 +938,7 @@ def product_image_delete(request, pk, image_id):
 
 @inventory_manage_required
 def product_image_set_primary(request, pk, image_id):
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects, pk=pk)
     image = get_object_or_404(ProductImage, pk=image_id, product=product)
     if request.method == "POST":
         product.images.exclude(pk=image.pk).update(is_primary=False)

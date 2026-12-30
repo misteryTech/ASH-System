@@ -54,7 +54,7 @@ def _counts():
 
     return {
         "users": User.objects.count(),
-        "products": Product.objects.count(),
+        "products": Product.all_objects.count(),
         "customers": Customer.objects.count(),
         "sales": Sale.objects.count(),
     }

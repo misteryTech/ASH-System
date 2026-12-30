@@ -47,7 +47,8 @@
                 <td>{% if v.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-danger">Inactive</span>{% endif %}</td>
                 <td class="text-end text-nowrap">
                   <a href="{% url 'inventory:product_detail' v.pk %}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
-                  {% if can.inventory_manage %}<a href="{% url 'inventory:product_edit' v.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>{% endif %}
+                  {% if can.inventory_manage %}<a href="{% url 'inventory:product_edit' v.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>
+                  {% include 'inventory/_delete_button.html' with product=v small=True %}{% endif %}
                 </td>
               </tr>
               {% endfor %}
@@ -56,7 +57,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        {% if can.inventory_manage %}<a href="{% url 'inventory:main_product_edit' row.product.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Edit Main Product</a>
+        {% if can.inventory_manage %}<div class="me-auto">{% include 'inventory/_delete_button.html' with product=row.product whole=True stock=row.stock %}</div>
+        <a href="{% url 'inventory:main_product_edit' row.product.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Edit Main Product</a>
         <a href="{% url 'inventory:product_create' %}?variation_of={{ row.product.pk }}" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Add Variation</a>{% endif %}
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>

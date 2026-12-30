@@ -1,0 +1,87 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Trash{% endblock %}
+{% block page_title %}Inventory{% endblock %}
+{% block breadcrumb %}Trash{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <h5 class="card-title mb-0"><i class="bi bi-trash me-1"></i> Trash <span>| {{ page_obj.paginator.count }} product{{ page_obj.paginator.count|pluralize }}</span></h5>
+      <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Back to Products</a>
+    </div>
+    <p class="text-muted small">Deleted products are not sold or shown anywhere. Restore one to use it again{% if can_purge %}, or delete it permanently{% else %}. Only the Owner or an Administrator can delete permanently{% endif %}.
+      Products with sales, orders or stock records can't be deleted permanently, because receipts and accounting still need them.</p>
+
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-5"><input type="search" name="q" class="form-control" placeholder="Search name, SKU, barcode" aria-label="Search the Trash" value="{{ query }}"></div>
+      <div class="col-auto"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i>Search</button></div>
+    </form>
+
+    <form method="post" action="{% url 'inventory:product_restore' %}" id="trash-form">
+      {% csrf_token %}
+      <div class="d-flex gap-2 mb-2">
+        <button type="submit" class="btn btn-sm btn-success" data-needs-selection disabled><i class="bi bi-arrow-counterclockwise"></i> Restore selected</button>
+        {% if can_purge %}<button type="submit" formaction="{% url 'inventory:product_purge' %}" class="btn btn-sm btn-danger" data-needs-selection disabled
+          data-confirm="Delete the selected products permanently? This cannot be undone. Those with sales or stock records will stay in the Trash." data-confirm-title="Delete permanently" data-confirm-ok="Delete permanently" data-confirm-variant="danger"><i class="bi bi-x-octagon"></i> Delete selected permanently</button>{% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle" data-no-details>
+          <thead><tr>
+            <th style="width: 2.5rem"><input type="checkbox" class="form-check-input" id="trash-all" aria-label="Select all"></th>
+            <th>Product</th><th>SKU</th><th>Category</th><th class="text-end">Stock</th><th>Deleted</th><th class="text-end">Actions</th>
+          </tr></thead>
+          <tbody>
+            {% for p in page_obj %}
+            <tr>
+              <td><input type="checkbox" class="form-check-input" name="ids" value="{{ p.pk }}" aria-label="Select {{ p.name }}"></td>
+              <td><span class="fw-semibold">{{ p.name }}</span>{% if p.variation_group %}<div class="small text-muted">Variation of {{ p.variation_group.name }}</div>{% endif %}</td>
+              <td><code class="text-nowrap">{{ p.sku }}</code></td>
+              <td>{{ p.category.name }}</td>
+              <td class="text-end">{{ p.quantity_on_hand }}</td>
+              <td class="small">{{ p.deleted_at|date:"M j, Y g:i A" }}{% if p.deleted_by %}<div class="text-muted">by {{ p.deleted_by }}</div>{% endif %}</td>
+              <td class="text-end text-nowrap">
+                <button type="submit" name="only" value="{{ p.pk }}" class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise"></i> Restore</button>
+                {% if can_purge %}{% if p.has_records %}<span class="d-inline-block" tabindex="0" title="It has sales, orders or stock records, so it can't be deleted permanently."><button type="button" class="btn btn-sm btn-outline-secondary" disabled><i class="bi bi-lock"></i> Has records</button></span>
+                {% else %}<button type="submit" name="only" value="{{ p.pk }}" formaction="{% url 'inventory:product_purge' %}" class="btn btn-sm btn-outline-danger"
+                  data-confirm="Delete '{{ p.name }}' permanently, with its pictures? This cannot be undone." data-confirm-title="Delete permanently" data-confirm-ok="Delete permanently" data-confirm-variant="danger"><i class="bi bi-x-octagon"></i> Delete permanently</button>{% endif %}{% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-4">{% if query %}Nothing in the Trash matches your search.{% else %}The Trash is empty.{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Trash pages"><ul class="pagination justify-content-center mb-0">
+      {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+      <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+      {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+    </ul></nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const form = document.getElementById("trash-form");
+    const all = document.getElementById("trash-all");
+    const boxes = [...form.querySelectorAll('input[name="ids"]')];
+    function update() {
+      const count = boxes.filter((b) => b.checked).length;
+      form.querySelectorAll("[data-needs-selection]").forEach((b) => { b.disabled = !count; });
+      all.checked = count > 0 && count === boxes.length;
+      all.indeterminate = count > 0 && count < boxes.length;
+    }
+    all.addEventListener("change", () => { boxes.forEach((b) => { b.checked = all.checked; }); update(); });
+    form.addEventListener("change", update);
+    update(); // the browser may keep ticks after going back
+  })();
+</script>
+{% endblock %}

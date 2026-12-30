@@ -18,6 +18,7 @@
         <a href="{% url 'inventory:brand_list' %}" class="btn btn-outline-secondary"><i class="bi bi-award me-1"></i> Brands</a>
         <a href="{% url 'inventory:manufacturer_list' %}" class="btn btn-outline-secondary"><i class="bi bi-building me-1"></i> Manufacturers</a>
         <a href="{% url 'inventory:supplier_list' %}" class="btn btn-outline-secondary"><i class="bi bi-truck me-1"></i> Suppliers</a>
+        {% if can_trash %}<a href="{% url 'inventory:product_trash' %}" class="btn btn-outline-secondary"><i class="bi bi-trash me-1"></i> Trash{% if trash_count %} <span class="badge bg-secondary">{{ trash_count }}</span>{% endif %}</a>{% endif %}
         {% if can.inventory_manage %}
         <a href="{% url 'inventory:product_create' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Add Product</a>
         {% endif %}
@@ -82,8 +83,9 @@
               {% if row.all_inactive %}<span class="badge bg-danger"><i class="bi bi-exclamation-octagon me-1"></i> Inactive</span>
               {% else %}<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Active</span>{% if row.inactive_count %}<div class="small text-muted">{{ row.inactive_count }} inactive</div>{% endif %}{% endif %}
             </td>
-            <td class="text-end">
+            <td class="text-end text-nowrap">
               <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#variations-{{ row.group.pk }}" title="Show variations"><i class="bi bi-eye"></i></button>
+              {% if can.inventory_manage %}{% include 'inventory/_delete_button.html' with whole=True small=True stock=row.stock %}{% endif %}
             </td>
           </tr>
           {% else %}
@@ -119,10 +121,11 @@
               {% if product.is_active %}<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Active</span>
               {% else %}<span class="badge bg-danger"><i class="bi bi-exclamation-octagon me-1"></i> Inactive</span>{% endif %}
             </td>
-            <td class="text-end">
+            <td class="text-end text-nowrap">
               <a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
               {% if can.inventory_manage %}
               <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>
+              {% include 'inventory/_delete_button.html' with small=True %}
               {% endif %}
             </td>
           </tr>

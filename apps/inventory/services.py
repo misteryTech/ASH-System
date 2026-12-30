@@ -68,14 +68,14 @@ def generate_sku(category, brand=None, attempts=20):
     prefix = f"{category_code}-{brand_code}-"
 
     existing_max = 0
-    for sku in Product.objects.filter(sku__startswith=prefix).values_list("sku", flat=True):
+    for sku in Product.all_objects.filter(sku__startswith=prefix).values_list("sku", flat=True):
         match = re.match(rf"^{re.escape(prefix)}(\d+)$", sku)
         if match:
             existing_max = max(existing_max, int(match.group(1)))
 
     for i in range(1, attempts + 1):
         candidate = f"{prefix}{existing_max + i:05d}"
-        if not Product.objects.filter(Q(sku=candidate) | Q(barcode_number=candidate)).exists():
+        if not Product.all_objects.filter(Q(sku=candidate) | Q(barcode_number=candidate)).exists():
             return candidate
 
     raise RuntimeError("Could not generate a unique SKU after multiple attempts.")
@@ -176,7 +176,7 @@ def variation_labels(variations):
 
 def sync_variation_names(group, user, request=None):
     """Make every product name "Main name - label", logging what changes."""
-    variations = list(group.products.exclude(variation_name="").select_related("manufacturer").order_by("pk"))
+    variations = list(group.live_products.exclude(variation_name="").select_related("manufacturer").order_by("pk"))
     for product, label in zip(variations, variation_labels(variations)):
         name = Product.full_variation_name(group.name, label)[:200]
         if product.name == name:
@@ -193,10 +193,11 @@ def find_registered(name, category, brand, exclude_group=None):
     """The product already registered under this name, category and brand (for
     one with variations, its first variation), or None."""
     group = ProductVariationGroup.objects.filter(
-        name__iexact=" ".join(name.split()), products__category=category, products__brand=brand
+        name__iexact=" ".join(name.split()), products__category=category, products__brand=brand,
+        products__deleted_at=None,
     ).exclude(pk=exclude_group.pk if exclude_group else None).first()
     if group:
-        return group.products.order_by("pk").first()
+        return group.live_products.order_by("pk").first()
     return Product.objects.filter(
         normalized_name=normalize_name(name), category=category, brand=brand, variation_group=None, is_active=True
     ).first()

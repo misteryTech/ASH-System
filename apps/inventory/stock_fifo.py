@@ -85,7 +85,7 @@ def margin_error(selling_price, unit_cost):
 
 
 def _lock_product(product):
-    return Product.objects.select_for_update().get(pk=product.pk)
+    return Product.all_objects.select_for_update().get(pk=product.pk)
 
 
 def _recompute_on_hand(locked_product):

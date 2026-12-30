@@ -186,6 +186,18 @@ class ProductVariationGroup(TimeStampedModel):
     def __str__(self):
         return self.name
 
+    @property
+    def live_products(self):
+        """Its variations, without those in the Trash."""
+        return self.products.filter(deleted_at=None)
+
+
+class LiveProductManager(models.Manager):
+    """Products that are not in the Trash (see trash.py)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at=None)
+
 
 class Product(TimeStampedModel):
     class UnitOfMeasurement(models.TextChoices):
@@ -271,6 +283,12 @@ class Product(TimeStampedModel):
     )
 
     is_active = models.BooleanField(default=True)
+    # In the Trash since; is_active is then False, and restored from the last one.
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name="+"
+    )
+    active_before_delete = models.BooleanField(default=True, editable=False)
     # blank=True: full_clean() runs on every save, and these become NULL when
     # the user is deleted — that must not make the product uneditable.
     created_by = models.ForeignKey(
@@ -279,6 +297,11 @@ class Product(TimeStampedModel):
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+
+    # The first one is the default: used for validation, backups and relations
+    # (a receipt still finds its product in the Trash).
+    all_objects = models.Manager()
+    objects = LiveProductManager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -308,9 +331,11 @@ class Product(TimeStampedModel):
             raise ValidationError({"name": "Product name is required."})
 
         self.sku = (self.sku or "").strip().upper()
-        self.barcode_number = normalize_identifier(self.barcode_number) or self._barcode_from_sku()
+        self.barcode_number = normalize_identifier(self.barcode_number)
         self.part_number = normalize_identifier(self.part_number)
         self.oem_number = normalize_identifier(self.oem_number)
+        self._check_trash()
+        self.barcode_number = self.barcode_number or self._barcode_from_sku()
 
         if (
             self.minimum_selling_price is not None
@@ -321,9 +346,29 @@ class Product(TimeStampedModel):
                 {"minimum_selling_price": "Minimum selling price cannot exceed the selling price."}
             )
 
+    def _check_trash(self):
+        """Codes of products in the Trash stay reserved, so they can be
+        restored. Say so, as those products are not listed anywhere."""
+        used = {"sku": {"sku": self.sku}, "barcode_number": {"barcode_number": self.barcode_number}}
+        if self.brand_id:
+            used["part_number"] = {
+                "part_number": self.part_number, "brand": self.brand_id, "country_of_origin": self.country_of_origin
+            }
+        errors = {}
+        for field_name, lookup in used.items():
+            if not lookup[field_name]:
+                continue
+            product = Product.all_objects.filter(deleted_at__isnull=False, **lookup).exclude(pk=self.pk).first()
+            if product:
+                errors[field_name] = (
+                    f"'{product.name}' in the Trash uses this. Restore it, delete it permanently, or enter another one."
+                )
+        if errors:
+            raise ValidationError(errors)
+
     def _barcode_from_sku(self):
         """A blank barcode becomes the SKU, the code labels already print."""
-        others = Product.objects.exclude(pk=self.pk)
+        others = Product.all_objects.exclude(pk=self.pk)
         if not self.sku or others.filter(sku=self.sku).exists():
             return None  # the SKU itself is reported as missing or taken
         if others.filter(barcode_number=self.sku).exists():
@@ -726,6 +771,9 @@ class InventoryActivityLog(models.Model):
         PRODUCT_CREATED = "PRODUCT_CREATED", "Product Created"
         PRODUCT_UPDATED = "PRODUCT_UPDATED", "Product Updated"
         PRODUCT_DEACTIVATED = "PRODUCT_DEACTIVATED", "Product Deactivated"
+        PRODUCT_DELETED = "PRODUCT_DELETED", "Product Moved to Trash"
+        PRODUCT_RESTORED = "PRODUCT_RESTORED", "Product Restored"
+        PRODUCT_PURGED = "PRODUCT_PURGED", "Product Deleted Permanently"
         STOCK_RECEIVED = "STOCK_RECEIVED", "Stock Received"
         STOCK_ADDED = "STOCK_ADDED", "Stock Added"
         STOCK_DEDUCTED = "STOCK_DEDUCTED", "Stock Deducted"

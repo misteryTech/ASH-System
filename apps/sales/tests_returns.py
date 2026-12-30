@@ -59,6 +59,14 @@ class VoidTests(TestCase):
         self.assertEqual(drawer_summary(self.cashier, timezone.localdate())["expected_cash"], Decimal("0.00"))
         self.assertTrue(InventoryActivityLog.objects.filter(action="CUSTOMER_RETURN").exists())
 
+    def test_void_works_for_a_product_in_the_trash(self):
+        from apps.inventory.trash import move_to_trash
+
+        move_to_trash([self.product], self.cashier)
+        returns.void_sale(self.sale, user=self.cashier, reason="wrong item rung up")
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.quantity_on_hand, self.product.is_active), (10, False))
+
     def test_void_rules(self):
         with self.assertRaisesMessage(returns.ReturnError, "Give a reason"):
             returns.void_sale(self.sale, user=self.cashier, reason="")

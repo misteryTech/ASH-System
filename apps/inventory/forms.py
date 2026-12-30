@@ -233,7 +233,7 @@ class ProductForm(forms.ModelForm):
             variation_name=name, country_of_origin=cleaned_data.get("country_of_origin") or "",
             manufacturer=cleaned_data.get("manufacturer"),
         )
-        siblings = list(self.group.products.exclude(pk=self.instance.pk).select_related("manufacturer"))
+        siblings = list(self.group.live_products.exclude(pk=self.instance.pk).select_related("manufacturer"))
         if variation_key(edited) in {variation_key(s) for s in siblings}:
             self.add_error(
                 "variation_name", "This product already has this variation with the same country and manufacturer."
