@@ -1,0 +1,23 @@
+{# The main product in the catalog window, shown before any variation is chosen. #}
+<div class="row g-4">
+  <div class="col-lg-6">
+    {% include "inventory/_catalog_pictures.html" with pictures=product.main_pictures name=product.card_name %}
+    {% if product.main_description %}
+    <h6 class="fw-bold mt-3">Description</h6>
+    <div>{{ product.main_description|linebreaksbr }}</div>
+    {% endif %}
+  </div>
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+      <span class="cat-price fs-3">₱{{ product.price_from|floatformat:"2g" }}{% if product.price_to != product.price_from %} – ₱{{ product.price_to|floatformat:"2g" }}{% endif %}</span>
+      {% if product.stock_total %}<span class="badge bg-success">{{ product.stock_total }} in stock</span>{% else %}<span class="badge bg-danger">Out of stock</span>{% endif %}
+    </div>
+    <div data-catalog-switcher-slot></div>
+    {% if product.main_details %}
+    <h6 class="fw-bold">Details</h6>
+    <table class="table table-sm cat-details mb-0" data-no-details><tbody>
+      {% for label, value in product.main_details %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+  </div>
+</div>

@@ -21,6 +21,11 @@
   .cat-thumbs button { width: 64px; height: 64px; padding: 2px; border: 2px solid #dfe5f0; border-radius: .5rem; background: #fff; }
   .cat-thumbs button.active { border-color: #4154f1; }
   .cat-thumbs img { width: 100%; height: 100%; object-fit: contain; }
+  .cat-variations button { display: flex; align-items: center; gap: .6rem; padding: .35rem .75rem .35rem .35rem; text-align: left;
+                           border: 2px solid #dfe5f0; border-radius: .5rem; background: #fff; }
+  .cat-variations button.active { border-color: #4154f1; background: #f6f7ff; }
+  .cat-variations img, .cat-variations i { width: 44px; height: 44px; object-fit: contain; border-radius: .35rem; background: #f1f4fa; }
+  .cat-variations i { display: grid; place-items: center; font-size: 1.3rem; color: #b5bfd3; }
   .cat-details th { width: 42%; font-weight: 600; color: #6c757d; }
   .cat-details td { overflow-wrap: anywhere; }
 </style>
@@ -64,60 +69,41 @@
 <div class="row g-3">
   {% for product in page_obj %}
   <div class="col-6 col-md-4 col-xl-3">
-    <button type="button" class="cat-card" data-catalog-item data-name="{{ product.name }}" aria-haspopup="dialog">
-      <span class="cat-img">{% if product.pictures %}<img src="{{ product.pictures.0.image.url }}" alt="" loading="lazy">{% else %}<i class="bi bi-box-seam"></i>{% endif %}</span>
+    <button type="button" class="cat-card" data-catalog-item data-name="{{ product.card_name }}" aria-haspopup="dialog">
+      <span class="cat-img">{% if product.card_picture %}<img src="{{ product.card_picture.image.url }}" alt="" loading="lazy">{% else %}<i class="bi bi-box-seam"></i>{% endif %}</span>
       <span class="p-3 d-flex flex-column flex-grow-1 w-100">
         <span class="small text-muted">{{ product.brand.name|default:product.category.name }}</span>
-        <span class="cat-name mb-2">{{ product.name }}</span>
+        <span class="cat-name mb-2">{{ product.card_name }}</span>
+        {% if product.variations %}<span class="mb-2"><span class="badge bg-light text-primary border"><i class="bi bi-diagram-3 me-1"></i>{{ product.variations|length }} variation{{ product.variations|length|pluralize }}</span></span>{% endif %}
+        {% if product.variations %}
+        <span class="mt-auto"><span class="cat-price">₱{{ product.price_from|floatformat:"2g" }}{% if product.price_to != product.price_from %} – ₱{{ product.price_to|floatformat:"2g" }}{% endif %}</span></span>
+        <span class="mt-1">{% if product.stock_total %}<span class="badge bg-success">{{ product.stock_total }} in stock</span>{% if product.low_count %} <span class="badge bg-warning text-dark">{{ product.low_count }} low</span>{% endif %}{% else %}<span class="badge bg-danger">Out of stock</span>{% endif %}</span>
+        {% else %}
         <span class="mt-auto"><span class="cat-price">₱{{ product.price_now|floatformat:"2g" }}</span>{% if product.on_sale %} <del class="small text-muted">₱{{ product.selling_price|floatformat:"2g" }}</del>{% endif %}</span>
         <span class="mt-1">{% include "inventory/_catalog_stock.html" %}</span>
+        {% endif %}
       </span>
     </button>
     <template>
-      <div class="row g-4">
-        <div class="col-lg-6">
-          <div class="cat-stage">{% if product.pictures %}<img src="{{ product.pictures.0.image.url }}" alt="{{ product.name }}" data-catalog-main>{% else %}<i class="bi bi-box-seam"></i>{% endif %}</div>
-          {% if product.pictures|length > 1 %}
-          <div class="cat-thumbs d-flex flex-wrap justify-content-center gap-2 mt-2">
-            {% for picture in product.pictures %}<button type="button" data-catalog-thumb="{{ picture.image.url }}"{% if forloop.first %} class="active"{% endif %} aria-label="Picture {{ forloop.counter }}"><img src="{{ picture.image.url }}" alt=""></button>{% endfor %}
-          </div>
-          {% endif %}
-          {% if product.description or product.short_description %}
-          <h6 class="fw-bold mt-3">Description</h6>
-          <div>{{ product.description|default:product.short_description|linebreaksbr }}</div>
-          {% endif %}
-          {% if product.fits %}
-          <h6 class="fw-bold mt-3">Fits</h6>
-          <ul class="mb-0 ps-3">{% for line in product.fits %}<li>{{ line }}</li>{% endfor %}</ul>
-          {% endif %}
-        </div>
-        <div class="col-lg-6">
-          <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-            <span class="cat-price fs-3">₱{{ product.price_now|floatformat:"2g" }}</span>
-            {% if product.on_sale %}<del class="text-muted">₱{{ product.selling_price|floatformat:"2g" }}</del>{% endif %}
-            <span class="text-muted">/ {{ product.get_unit_of_measurement_display|lower }}</span>
-            {% include "inventory/_catalog_stock.html" %}
-          </div>
-          <h6 class="fw-bold">Prices</h6>
-          <table class="table table-sm cat-details" data-no-details><tbody>
-            <tr><th scope="row">Selling price</th><td>₱{{ product.selling_price|floatformat:"2g" }}</td></tr>
-            {% if product.discounted_price %}<tr><th scope="row">Discounted price</th><td>₱{{ product.discounted_price|floatformat:"2g" }}</td></tr>{% endif %}
-            {% if product.wholesale_price %}<tr><th scope="row">Wholesale price</th><td>₱{{ product.wholesale_price|floatformat:"2g" }}</td></tr>{% endif %}
-            {% if product.retail_price %}<tr><th scope="row">Retail price</th><td>₱{{ product.retail_price|floatformat:"2g" }}</td></tr>{% endif %}
-            {% if product.suggested_retail_price %}<tr><th scope="row">Suggested retail price</th><td>₱{{ product.suggested_retail_price|floatformat:"2g" }}</td></tr>{% endif %}
-            {% if product.minimum_selling_price %}<tr><th scope="row">Minimum selling price</th><td>₱{{ product.minimum_selling_price|floatformat:"2g" }}</td></tr>{% endif %}
-            {% if can.cost_monitor_view %}
-            <tr><th scope="row">Cost price</th><td>{% if product.cost_price %}₱{{ product.cost_price|floatformat:"2g" }}{% else %}Not set{% endif %}</td></tr>
-            {% if product.margin is not None %}<tr><th scope="row">Profit per unit</th><td class="{% if product.profit <= 0 %}text-danger{% else %}text-success{% endif %} fw-semibold">₱{{ product.profit|floatformat:"2g" }} ({{ product.margin|floatformat:1 }}%)</td></tr>{% endif %}
-            {% endif %}
-          </tbody></table>
-          <h6 class="fw-bold">Details</h6>
-          <table class="table table-sm cat-details mb-0" data-no-details><tbody>
-            {% for label, value in product.details %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
-          </tbody></table>
-          {% if can.products_view %}<a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-primary mt-3"><i class="bi bi-box-arrow-up-right me-1"></i>Open full product page</a>{% endif %}
+      {% if product.variations %}
+      <div data-catalog-panel="main">{% include "inventory/_catalog_main.html" %}</div>
+      {% for v in product.variations %}<div data-catalog-panel="{{ v.pk }}" class="d-none">{% include "inventory/_catalog_detail.html" with product=v %}</div>{% endfor %}
+      <div class="mb-3" data-catalog-switcher>
+        <h6 class="fw-bold">Variations</h6>
+        <div class="cat-variations d-flex flex-wrap gap-2" role="group" aria-label="Variations">
+          <button type="button" data-catalog-variation="main" class="active" aria-pressed="true">
+            {% if product.card_picture %}<img src="{{ product.card_picture.image.url }}" alt="">{% else %}<i class="bi bi-box-seam"></i>{% endif %}
+            <span class="fw-semibold">Main product</span>
+          </button>
+          {% for v in product.variations %}
+          <button type="button" data-catalog-variation="{{ v.pk }}" aria-pressed="false">
+            {% if v.pictures %}<img src="{{ v.pictures.0.image.url }}" alt="">{% else %}<i class="bi bi-box-seam"></i>{% endif %}
+            <span><span class="fw-semibold d-block">{{ v.variation_label }}{% if v.found %} <span class="badge bg-info text-dark">Match</span>{% endif %}</span><span class="small text-muted">₱{{ v.price_now|floatformat:"2g" }} · {% if v.quantity_on_hand %}{{ v.quantity_on_hand }} in stock{% else %}Out of stock{% endif %}</span></span>
+          </button>
+          {% endfor %}
         </div>
       </div>
+      {% else %}{% include "inventory/_catalog_detail.html" %}{% endif %}
     </template>
   </div>
   {% empty %}

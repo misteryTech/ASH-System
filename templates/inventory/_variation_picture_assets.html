@@ -1,0 +1,18 @@
+{% load asset_tags %}{% csrf_token %}
+<style>
+  .var-pic { position: relative; display: inline-block; flex: none; width: 48px; height: 48px; overflow: hidden; border: 1px solid #dfe5f0;
+             border-radius: .4rem; background: #f1f4fa; vertical-align: middle; }
+  label.var-pic { cursor: pointer; }
+  .var-pic img { width: 100%; height: 100%; object-fit: cover; }
+  .var-pic-icon { position: absolute; right: 0; bottom: 0; padding: 0 .25rem; font-size: .7rem; line-height: 1.5; color: #fff; background: rgba(1, 41, 112, .75); border-top-left-radius: .35rem; }
+  label.var-pic:hover, label.var-pic:focus-within { border-color: #4154f1; box-shadow: 0 0 0 2px rgba(65, 84, 241, .25); }
+  .var-pic.saving { opacity: .45; pointer-events: none; }
+  .var-name { display: flex; align-items: center; gap: .6rem; min-width: 11rem; }
+  .var-table { font-size: .9rem; }
+  .var-table code { white-space: nowrap; }
+  .var-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .9rem 1.5rem; }
+  .var-info dt { font-size: .8rem; font-weight: 600; color: #6c757d; }
+  .var-info dd { margin: 0; overflow-wrap: anywhere; }
+  .var-info-wide { grid-column: 1 / -1; }
+</style>
+<script src="{% versioned_static 'assets/js/variation_picture.js' %}"></script>

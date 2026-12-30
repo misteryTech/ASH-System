@@ -1,0 +1,32 @@
+{# "+ New" windows for category / brand / manufacturer / supplier (see lookup_tags.py). #}
+{% load asset_tags %}
+{% for window in windows %}
+<div class="modal fade" id="quickAdd-{{ window.kind }}" tabindex="-1" aria-labelledby="quickAddTitle-{{ window.kind }}" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" data-lookup-form="{{ window.kind }}" data-url="{% url 'inventory:lookup_quick_add' window.kind %}" novalidate>
+      <div class="modal-header">
+        <h5 class="modal-title" id="quickAddTitle-{{ window.kind }}"><i class="bi bi-plus-circle me-2 text-primary"></i>New {{ window.title }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        {% for field in window.form %}
+        <div class="mb-3 position-relative">
+          <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+          {{ field }}
+          {% if field.name == "name" %}
+          <div class="list-group position-absolute w-100 shadow d-none" style="z-index: 5; max-height: 220px; overflow-y: auto" data-lookup-suggestions aria-label="Already registered"></div>
+          <div class="text-danger small mt-1 d-none" data-lookup-exists role="status"></div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        <div class="text-danger small d-none" data-lookup-error role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save {{ window.title }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+<script src="{% versioned_static 'assets/js/lookup_quick_add.js' %}"></script>

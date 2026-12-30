@@ -1,0 +1,22 @@
+{# What is already registered of a product, newest first, shown while adding variations to it. Needs registered_variations. #}
+<div class="border rounded bg-white p-3" id="registered-variations">
+  <h6 class="fw-bold mb-2"><i class="bi bi-check2-circle text-success me-1"></i>Already registered ({{ registered_variations|length }})</h6>
+  <div class="table-responsive" style="max-height: 320px">
+    <table data-no-details class="table table-sm align-middle mb-0">
+      <thead><tr><th>Variation</th><th>Country</th><th>Manufacturer</th><th>Unit</th><th>SKU</th><th class="text-end">Selling Price</th><th class="text-end">Stock</th><th>Date Added</th></tr></thead>
+      <tbody>
+        {% for v in registered_variations %}
+        <tr data-variation="{{ v.variation_name }}" data-country="{{ v.country_of_origin }}" data-manufacturer="{{ v.manufacturer_id|default:'' }}">
+          <td><div class="d-flex align-items-center gap-2">
+            {% if v.picture %}<img src="{{ v.picture.image.url }}" alt="" class="rounded border" style="width: 36px; height: 36px; object-fit: cover; flex: none">{% endif %}
+            <span><a href="{% url 'inventory:product_detail' v.pk %}" target="_blank" class="fw-semibold">{% if v.variation_group_id %}{{ v.variation_label }}{% else %}{{ v.name }}{% endif %}</a>{% if not v.is_active %} <span class="badge bg-danger">Inactive</span>{% endif %}</span>
+          </div></td>
+          <td>{{ v.country_of_origin|default:"—" }}</td><td>{{ v.manufacturer.name|default:"—" }}</td><td>{{ v.get_unit_of_measurement_display }}</td>
+          <td><code class="text-nowrap">{{ v.sku }}</code></td><td class="text-end">₱{{ v.selling_price|floatformat:"2g" }}</td><td class="text-end">{{ v.quantity_on_hand }}</td>
+          <td class="text-nowrap">{{ v.created_at|date:"M j, Y" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

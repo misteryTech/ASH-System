@@ -1,0 +1,65 @@
+{# The variations of one product row on the Products page. `row` comes from services.product_rows(). #}
+<div class="modal fade" id="variations-{{ row.group.pk }}" tabindex="-1" aria-labelledby="variations-title-{{ row.group.pk }}" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title" id="variations-title-{{ row.group.pk }}"><i class="bi bi-diagram-3 me-2 text-primary"></i>{{ row.group.name }}</h5>
+          <div class="small text-muted">{{ row.product.category.name }}{% if row.product.brand %} · {{ row.product.brand.name }}{% endif %} · {{ row.variations|length }} variation{{ row.variations|length|pluralize }} · {{ row.stock }} in stock</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <h6 class="fw-bold">Product Information</h6>
+        <div class="row g-3 mb-4">
+          {% if row.pictures %}<div class="col-sm-4 col-lg-3">
+            {% for picture in row.pictures %}{% if forloop.first %}<img src="{{ picture.image.url }}" alt="{{ row.group.name }}" class="w-100 rounded border" style="max-height: 220px; object-fit: contain" loading="lazy">
+            <div class="d-flex gap-1 mt-1">{% else %}<img src="{{ picture.image.url }}" alt="" class="rounded border" style="width: 32%; aspect-ratio: 1; object-fit: cover" loading="lazy">{% endif %}{% endfor %}</div>
+          </div>
+          {% elif row.first_photo %}<div class="col-sm-4 col-lg-3"><img src="{{ row.first_photo.image.url }}" alt="{{ row.group.name }}" class="w-100 rounded border" style="max-height: 220px; object-fit: contain" loading="lazy" data-main-picture></div>{% endif %}
+          <div class="col">
+            <dl class="var-info mb-0">
+              {% for label, value in row.information %}{% if label != 'Description' %}
+              <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+              {% endif %}{% endfor %}
+              <div><dt>Selling price</dt><dd>₱{{ row.price_from|floatformat:"2g" }}{% if row.price_to != row.price_from %} – ₱{{ row.price_to|floatformat:"2g" }}{% endif %}</dd></div>
+              <div><dt>Total stock</dt><dd>{{ row.stock }}{% if row.low_count %} <span class="badge bg-warning text-dark">{{ row.low_count }} low</span>{% endif %}</dd></div>
+              {% for label, value in row.information %}{% if label == 'Description' %}
+              <div class="var-info-wide"><dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd></div>
+              {% endif %}{% endfor %}
+            </dl>
+          </div>
+        </div>
+        <h6 class="fw-bold">Variations</h6>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 var-table">
+            <thead><tr><th>Variation</th><th>SKU / Barcode</th><th>Country /<br>Manufacturer</th><th>Location</th><th class="text-end">Stock</th>{% if can.cost_monitor_view or can.inventory_manage %}<th class="text-end">Cost</th>{% endif %}<th class="text-end">Selling<br>Price</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+              {% for v in row.variations %}
+              <tr{% if v.is_match %} class="table-warning"{% endif %}>
+                <td><div class="var-name">{% include 'inventory/_variation_picture.html' %}<div><span class="fw-semibold">{{ v.variation_label }}</span>{% if v.is_match %} <span class="badge bg-warning text-dark">Match</span>{% endif %}{% for name, value in v.own_specs %}<div class="small text-muted fw-normal">{{ name }}: {{ value }}</div>{% endfor %}</div></div></td>
+                <td><code>{{ v.sku }}</code>{% if v.barcode_number %}<div class="small text-muted">{{ v.barcode_number }}</div>{% endif %}{% if v.part_number %}<div class="small text-muted">Part no. {{ v.part_number }}</div>{% endif %}</td>
+                <td>{{ v.country_of_origin|default:"—" }}<div class="small text-muted">{{ v.manufacturer.name|default:"" }}</div></td>
+                <td>{{ v.location|default:"—" }}</td>
+                <td class="text-end text-nowrap">{{ v.quantity_on_hand }} {{ v.get_unit_of_measurement_display|lower }}{% if v.quantity_on_hand <= v.reorder_level %} <span class="badge bg-warning text-dark">Low</span>{% endif %}<div class="small text-muted">Reorder at {{ v.reorder_level }}</div></td>
+                {% if can.cost_monitor_view or can.inventory_manage %}<td class="text-end">₱{{ v.cost_price|floatformat:"2g" }}</td>{% endif %}
+                <td class="text-end">₱{{ v.selling_price|floatformat:"2g" }}{% if v.discounted_price %}<div class="small text-muted">Discounted ₱{{ v.discounted_price|floatformat:"2g" }}</div>{% endif %}</td>
+                <td>{% if v.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-danger">Inactive</span>{% endif %}</td>
+                <td class="text-end text-nowrap">
+                  <a href="{% url 'inventory:product_detail' v.pk %}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
+                  {% if can.inventory_manage %}<a href="{% url 'inventory:product_edit' v.pk %}" class="btn btn-sm btn-outline-primary" title="Edit"><i class="bi bi-pencil-square"></i></a>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        {% if can.inventory_manage %}<a href="{% url 'inventory:main_product_edit' row.product.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Edit Main Product</a>
+        <a href="{% url 'inventory:product_create' %}?variation_of={{ row.product.pk }}" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Add Variation</a>{% endif %}
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>

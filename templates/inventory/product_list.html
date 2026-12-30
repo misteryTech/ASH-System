@@ -11,7 +11,7 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <h5 class="card-title mb-0 d-flex align-items-center gap-2">
         <span class="card-icon card-icon-sm icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-box-seam"></i></span>
-        Products <span>| {{ products.count }} item{{ products.count|pluralize }}</span>
+        Products <span>| {{ rows|length }} product{{ rows|length|pluralize }}</span>
       </h5>
       <div class="d-flex gap-2 flex-wrap">
         <a href="{% url 'inventory:category_list' %}" class="btn btn-outline-secondary"><i class="bi bi-tags me-1"></i> Categories</a>
@@ -53,6 +53,7 @@
         <thead>
           <tr>
             <th>Product</th>
+            <th>Type</th>
             <th>SKU</th>
             <th>Category</th>
             <th>Brand</th>
@@ -64,13 +65,35 @@
           </tr>
         </thead>
         <tbody>
-          {% for product in products %}
+          {% for row in rows %}{% with product=row.product %}{% if row.group %}
+          <tr data-detail-title="{{ row.group.name }}" data-detail-modal="#variations-{{ row.group.pk }}">
+            <td>{{ row.group.name }}</td>
+            <td><button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#variations-{{ row.group.pk }}"><i class="bi bi-diagram-3 me-1"></i> {{ row.variations|length }} variation{{ row.variations|length|pluralize }}</button></td>
+            <td class="text-muted">—</td>
+            <td>{{ product.category.name }}</td>
+            <td>{{ product.brand.name|default:"—" }}</td>
+            <td class="text-muted">—</td>
+            <td class="text-end">
+              {{ row.stock }}
+              {% if row.low_count %}<span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i> {{ row.low_count }} low</span>{% endif %}
+            </td>
+            <td>{{ row.price_from }}{% if row.price_to != row.price_from %} – {{ row.price_to }}{% endif %}</td>
+            <td>
+              {% if row.all_inactive %}<span class="badge bg-danger"><i class="bi bi-exclamation-octagon me-1"></i> Inactive</span>
+              {% else %}<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> Active</span>{% if row.inactive_count %}<div class="small text-muted">{{ row.inactive_count }} inactive</div>{% endif %}{% endif %}
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#variations-{{ row.group.pk }}" title="Show variations"><i class="bi bi-eye"></i></button>
+            </td>
+          </tr>
+          {% else %}
           <tr data-detail-title="{{ product.name }}">
             <template class="row-details">
               <dt>Barcode</dt><dd>{{ product.barcode_number|default:"(uses SKU)" }}</dd>
               <dt>Part / OEM no.</dt><dd>{{ product.part_number|default:"—" }} / {{ product.oem_number|default:"—" }}</dd>
               <dt>Manufacturer</dt><dd>{{ product.manufacturer.name|default:"—" }}</dd>
-              <dt>Size / Color</dt><dd>{{ product.size|default:"—" }} / {{ product.color|default:"—" }}</dd>
+              <dt>Country of origin</dt><dd>{{ product.country_of_origin|default:"—" }}</dd>
+              {% for spec in product.attribute_values.all %}<dt>{{ spec.attribute.name }}</dt><dd>{{ spec.value }} {{ spec.attribute.unit }}</dd>{% endfor %}
               <dt>Unit</dt><dd>{{ product.get_unit_of_measurement_display }}</dd>
               {% if can.cost_monitor_view or can.inventory_manage %}<dt>Cost price</dt><dd>₱{{ product.cost_price|floatformat:"2g" }}</dd>{% endif %}
               <dt>Discounted price</dt><dd>{% if product.discounted_price %}₱{{ product.discounted_price|floatformat:"2g" }}{% else %}—{% endif %}</dd>
@@ -80,6 +103,7 @@
               <dt>Last updated</dt><dd>{{ product.updated_at|date:"M j, Y g:i A" }}{% if product.updated_by %} by {{ product.updated_by }}{% endif %}</dd>
             </template>
             <td>{{ product.name }}</td>
+            <td><span class="badge bg-light text-dark border"><i class="bi bi-box me-1"></i> Single</span></td>
             <td><code>{{ product.sku }}</code></td>
             <td>{{ product.category.name }}</td>
             <td>{{ product.brand.name|default:"—" }}</td>
@@ -102,8 +126,8 @@
               {% endif %}
             </td>
           </tr>
-          {% empty %}
-          <tr><td colspan="9" class="text-center text-muted py-4">No products found.</td></tr>
+          {% endif %}{% endwith %}{% empty %}
+          <tr><td colspan="10" class="text-center text-muted py-4">No products found.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -111,4 +135,7 @@
 
   </div>
 </div>
+
+{% if variation_rows %}{% include 'inventory/_variation_picture_assets.html' %}{% endif %}
+{% for row in variation_rows %}{% include 'inventory/_variations_modal.html' %}{% endfor %}
 {% endblock %}

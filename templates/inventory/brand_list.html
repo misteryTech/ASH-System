@@ -64,6 +64,7 @@
     <div class="modal-content">
       <form method="post">
         {% csrf_token %}
+        <input type="hidden" name="is_active" value="on">
         <div class="modal-header">
           <h5 class="modal-title">Add Brand</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

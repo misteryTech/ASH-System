@@ -12,6 +12,7 @@
   const PAGE_SIZE = settings.pageSize || 24;
   const SHOW_PRICES = settings.showPrices !== false; // off: products carry no price
   const byId = new Map(products.map((p) => [p.id, p]));
+  const entries = groupVariations(JSON.parse(document.getElementById("shop-main-products").textContent));
   const el = (id) => document.getElementById(id);
   const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
   const cents = (v) => Math.round(parseFloat(v || "0") * 100);
@@ -35,6 +36,34 @@
     }
   }
 
+  /** One entry per card: a single item, or a main product with its variations. */
+  function groupVariations(mainProducts) {
+    const groups = new Map();
+    const list = [];
+    products.forEach((p) => {
+      if (p.group && groups.has(p.group)) {
+        groups.get(p.group).items.push(p);
+        return;
+      }
+      const entry = { items: [p], group: p.group };
+      if (p.group) groups.set(p.group, entry);
+      list.push(entry);
+    });
+    list.forEach((entry) => {
+      const { items } = entry;
+      if (items.length === 1) { // also a product with only one variation for sale
+        Object.assign(entry, { name: items[0].name, images: items[0].images, status: items[0].status });
+        return;
+      }
+      const main = mainProducts[entry.group];
+      entry.name = main.name;
+      // Without main images, the variations' own photos.
+      entry.images = main.images.length ? main.images : items.map((p) => p.image).filter(Boolean);
+      entry.status = ["in", "low"].find((s) => items.some((p) => p.status === s)) || "out";
+    });
+    return list;
+  }
+
   function save() {
     localStorage.setItem(KEY, JSON.stringify(cart));
   }
@@ -55,6 +84,7 @@
     save();
     renderCart();
     renderGrid();
+    renderActions();
     popId = null;
   }
 
@@ -148,53 +178,79 @@
     return wrap;
   }
 
-  function card(p) {
+  function addButton(p) {
+    if (p.status === "out") {
+      const b = button("btn-add", '<i class="bi bi-slash-circle"></i> Unavailable', "", () => {});
+      b.disabled = true;
+      return b;
+    }
+    if (qtyOf(p.id)) return stepper(p, false);
+    return button("btn-add", '<i class="bi bi-cart-plus"></i> Add to order', "Add " + p.name, () => setQty(p.id, 1));
+  }
+
+  /** "₱90.00 – ₱150.00" of several variations, or the price of one item. */
+  function priceLine(items) {
+    const line = node("div");
+    const prices = items.map((p) => cents(p.price));
+    const low = Math.min(...prices);
+    const high = Math.max(...prices);
+    line.append(node("span", "shop-price", low === high ? money(low) : `${money(low)} – ${money(high)}`));
+    if (items.length === 1) {
+      const [p] = items;
+      if (p.regular) line.append(node("del", "small text-muted ms-1", money(cents(p.regular))));
+      if (p.unit) line.append(node("span", "small text-muted ms-1", "/ " + p.unit.toLowerCase()));
+    }
+    return line;
+  }
+
+  function card(entry) {
+    const { items, name, images, status } = entry;
+    const [p] = items;
+    const several = items.length > 1;
     const col = node("div", "col-6 col-sm-4 col-xl-3");
-    const c = node("div", "card shop-card" + (p.status === "out" ? " is-out" : ""));
+    const c = node("div", "card shop-card" + (status === "out" ? " is-out" : ""));
     const img = node("div", "shop-img");
-    if (p.image) {
+    if (images.length) {
       const i = node("img");
-      i.src = p.image;
-      i.alt = p.name;
+      i.src = images[0];
+      i.alt = name;
       i.loading = "lazy";
       img.append(i);
-      img.classList.add("has-view");
-      img.addEventListener("click", () => openViewer(p));
-      // A click on the button bubbles up to the picture, which opens the viewer.
-      img.append(button("btn-view", '<i class="bi bi-arrows-fullscreen"></i> View', "View pictures of " + p.name, () => {}));
     } else {
       img.append(node("i", "bi bi-box-seam"));
     }
-    if (p.regular) {
+    img.addEventListener("click", () => openViewer(entry));
+    // A click on the button bubbles up to the picture, which opens the window.
+    img.append(button("btn-view", '<i class="bi bi-arrows-fullscreen"></i> View', "View " + name, () => {}));
+    if (several) {
+      if (items.some((v) => v.regular)) img.append(node("span", "shop-tag sale", "Sale"));
+    } else if (p.regular) {
       const off = Math.round((1 - cents(p.price) / cents(p.regular)) * 100);
       if (off > 0) img.append(node("span", "shop-tag sale", `-${off}%`));
     }
-    if (p.status === "low") img.append(node("span", "shop-tag low", "Few left"));
+    if (status === "low") img.append(node("span", "shop-tag low", "Few left"));
 
     const body = node("div", "card-body p-3 d-flex flex-column");
     if (p.brand) body.append(node("div", "shop-brand-name", p.brand));
-    body.append(node("div", "shop-name", p.name));
+    body.append(node("div", "shop-name", name));
+    if (several) body.append(node("div", "small text-primary fw-semibold", `${items.length} variations`));
     if (SHOW_PRICES) {
-      const price = node("div", "mt-1");
-      price.append(node("span", "shop-price", money(cents(p.price))));
-      if (p.regular) price.append(node("del", "small text-muted ms-1", money(cents(p.regular))));
-      if (p.unit) price.append(node("span", "small text-muted ms-1", "/ " + p.unit.toLowerCase()));
+      const price = priceLine(items);
+      price.classList.add("mt-1");
       body.append(price);
     }
-    if (p.status !== "low") {
-      const [label, cls] = STATUS[p.status];
+    if (status !== "low") {
+      const [label, cls] = STATUS[status];
       body.append(node("div", "small " + cls, label));
     }
 
     const actions = node("div", "mt-auto pt-2");
-    if (p.status === "out") {
-      const b = button("btn-add", '<i class="bi bi-slash-circle"></i> Unavailable', "", () => {});
-      b.disabled = true;
-      actions.append(b);
-    } else if (!qtyOf(p.id)) {
-      actions.append(button("btn-add", '<i class="bi bi-cart-plus"></i> Add to order', "Add " + p.name, () => setQty(p.id, 1)));
+    if (several && status !== "out") {
+      const ordered = items.reduce((sum, v) => sum + qtyOf(v.id), 0);
+      if (ordered) actions.append(node("div", "small text-success fw-semibold mb-1", `${ordered} in your order`));
+      actions.append(button("btn-add", '<i class="bi bi-ui-checks-grid"></i> Choose', "Choose a variation of " + name, () => openViewer(entry)));
     } else {
-      actions.append(stepper(p, false));
+      actions.append(addButton(p));
     }
     body.append(actions);
     c.append(img, body);
@@ -203,7 +259,7 @@
   }
 
   function renderGrid() {
-    const found = products.filter(matches);
+    const found = entries.filter((entry) => entry.items.some(matches));
     const last = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
     page = Math.min(Math.max(page, 1), last);
     const start = (page - 1) * PAGE_SIZE;
@@ -215,16 +271,91 @@
     renderPages(last);
   }
 
-  // ---------- big picture viewer ----------
+  // ---------- product window ----------
 
-  let viewed = []; // the pictures of the item being viewed
+  let viewing = null; // the card whose window is open
+  let chosen = null; // the item shown in it; null = the main product
+  let viewed = []; // its pictures
   let viewedAt = 0;
 
-  function openViewer(p) {
-    viewed = p.images;
-    el("viewer-name").textContent = p.name;
-    el("viewer-price").textContent = SHOW_PRICES ? money(cents(p.price)) : "";
-    el("viewer-image").alt = p.name;
+  function openViewer(entry) {
+    viewing = entry;
+    choose(entry.items.length > 1 ? null : entry.items[0]); // the main product comes first
+    el("viewer-body").scrollTop = 0;
+    bootstrap.Modal.getOrCreateInstance(el("shopViewer")).show();
+  }
+
+  function variationButton(item, label, image, note) {
+    const b = button(item === chosen ? "active" : "", "", "", () => {
+      choose(item);
+      el("viewer-variation-list").querySelector(".active").focus({ preventScroll: true });
+    });
+    b.setAttribute("aria-pressed", String(item === chosen));
+    if (image) {
+      const img = node("img");
+      img.src = image;
+      img.alt = "";
+      b.append(img);
+    } else {
+      b.append(node("i", "bi bi-box-seam"));
+    }
+    const text = node("span");
+    text.append(node("span", "fw-semibold d-block", label));
+    if (note) text.append(node("span", "small text-muted", note));
+    b.append(text);
+    return b;
+  }
+
+  function choose(item) {
+    chosen = item;
+    const { items, name } = viewing;
+    const shown = item ? [item] : items;
+    const several = items.length > 1;
+    el("viewer-name").textContent = item && several ? `${name} – ${item.label}` : name;
+
+    const [label, cls] = STATUS[item ? item.status : viewing.status];
+    const status = node("div", "small fw-semibold " + cls, label);
+    el("viewer-summary").replaceChildren(...(SHOW_PRICES ? [priceLine(shown)] : []), status);
+
+    el("viewer-variations").classList.toggle("d-none", !several);
+    el("viewer-variation-list").replaceChildren(...(several ? [
+      variationButton(null, "Main product", viewing.images[0], ""),
+      ...items.map((v) => variationButton(v, v.label, v.image, [SHOW_PRICES ? money(cents(v.price)) : "", STATUS[v.status][0]].filter(Boolean).join(" · "))),
+    ] : []));
+
+    // The main product shows what is the same for all its variations.
+    const about = shown.every((v) => v.about === shown[0].about) ? shown[0].about : "";
+    el("viewer-about-text").textContent = about;
+    el("viewer-about").classList.toggle("d-none", !about);
+    const same = ([key, value]) => shown.every((v) => v.details.some(([k, x]) => k === key && x === value));
+    const rows = shown[0].details.filter(same).map(([key, value]) => {
+      const row = node("tr");
+      const head = node("th", "", key);
+      head.scope = "row";
+      row.append(head, node("td", "", value));
+      return row;
+    });
+    el("viewer-detail-rows").replaceChildren(...rows);
+    el("viewer-details").classList.toggle("d-none", !rows.length);
+
+    renderActions();
+    setPictures(item ? item.images : viewing.images, item ? item.name : name);
+  }
+
+  function renderActions() {
+    if (!viewing) return;
+    const box = el("viewer-actions");
+    const hadFocus = box.contains(document.activeElement);
+    box.replaceChildren(chosen ? addButton(chosen) : node("div", "small text-muted", viewing.status === "out" ? "" : "Choose a variation above to add it to your order."));
+    const next = [...box.querySelectorAll("button:not(:disabled)")].pop();
+    if (hadFocus && next) next.focus({ preventScroll: true });
+  }
+
+  function setPictures(images, alt) {
+    viewed = images;
+    el("viewer-image").alt = alt;
+    el("viewer-image").classList.toggle("d-none", !viewed.length);
+    el("viewer-no-image").classList.toggle("d-none", viewed.length > 0);
     const several = viewed.length > 1;
     ["viewer-prev", "viewer-next", "viewer-count", "viewer-thumbs"].forEach((id) => el(id).classList.toggle("d-none", !several));
     el("viewer-thumbs").replaceChildren(...viewed.map((src, i) => {
@@ -236,10 +367,10 @@
       return b;
     }));
     showPicture(0);
-    bootstrap.Modal.getOrCreateInstance(el("shopViewer")).show();
   }
 
   function showPicture(i) {
+    if (!viewed.length) return;
     viewedAt = (i + viewed.length) % viewed.length; // past the last one: back to the first
     el("viewer-image").src = viewed[viewedAt];
     el("viewer-count").textContent = `${viewedAt + 1} of ${viewed.length}`;
@@ -249,6 +380,7 @@
   el("viewer-prev").addEventListener("click", () => showPicture(viewedAt - 1));
   el("viewer-next").addEventListener("click", () => showPicture(viewedAt + 1));
   el("shopViewer").addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return; // typing a quantity
     if (e.key === "ArrowLeft") showPicture(viewedAt - 1);
     if (e.key === "ArrowRight") showPicture(viewedAt + 1);
   });

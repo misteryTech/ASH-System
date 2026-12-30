@@ -173,6 +173,20 @@ class ProductAttribute(TimeStampedModel):
             raise ValidationError({"name": "An attribute with this name already exists."})
 
 
+class ProductVariationGroup(TimeStampedModel):
+    """Links products registered together as variations of one item (colour,
+    size, country...). Each variation is a full Product with its own SKU,
+    barcode, price and stock."""
+
+    name = models.CharField(max_length=200, help_text="Name shared by all variations.")
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class Product(TimeStampedModel):
     class UnitOfMeasurement(models.TextChoices):
         PIECE = "PCS", "Piece"
@@ -203,6 +217,11 @@ class Product(TimeStampedModel):
     manufacturer = models.ForeignKey(
         Manufacturer, on_delete=models.SET_NULL, null=True, blank=True, related_name="products"
     )
+    variation_group = models.ForeignKey(
+        ProductVariationGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name="products"
+    )
+    # e.g. "Red / Large"; reused when registering variations of another item.
+    variation_name = models.CharField(max_length=100, blank=True)
     made_by = models.CharField(max_length=150, blank=True)
     country_of_origin = models.CharField(max_length=100, blank=True)
 
@@ -270,7 +289,10 @@ class Product(TimeStampedModel):
             # behavior the spec asks for, without relying on partial/conditional
             # indexes (which MySQL does not support).
             models.UniqueConstraint(fields=["manufacturer", "oem_number"], name="uniq_manufacturer_oem_number"),
-            models.UniqueConstraint(fields=["brand", "part_number"], name="uniq_brand_part_number"),
+            # The same part made in another country is a different product.
+            models.UniqueConstraint(
+                fields=["brand", "part_number", "country_of_origin"], name="uniq_brand_part_number_country"
+            ),
         ]
         indexes = [
             models.Index(fields=["normalized_name"]),
@@ -286,7 +308,7 @@ class Product(TimeStampedModel):
             raise ValidationError({"name": "Product name is required."})
 
         self.sku = (self.sku or "").strip().upper()
-        self.barcode_number = normalize_identifier(self.barcode_number)
+        self.barcode_number = normalize_identifier(self.barcode_number) or self._barcode_from_sku()
         self.part_number = normalize_identifier(self.part_number)
         self.oem_number = normalize_identifier(self.oem_number)
 
@@ -299,12 +321,44 @@ class Product(TimeStampedModel):
                 {"minimum_selling_price": "Minimum selling price cannot exceed the selling price."}
             )
 
+    def _barcode_from_sku(self):
+        """A blank barcode becomes the SKU, the code labels already print."""
+        others = Product.objects.exclude(pk=self.pk)
+        if not self.sku or others.filter(sku=self.sku).exists():
+            return None  # the SKU itself is reported as missing or taken
+        if others.filter(barcode_number=self.sku).exists():
+            raise ValidationError({"sku": "Another product already uses this as its barcode. Enter a different SKU or barcode."})
+        return self.sku
+
+    @staticmethod
+    def full_variation_name(main_name, variation_name):
+        return f"{main_name} - {variation_name}"
+
+    @property
+    def variation_label(self):
+        """How this variation is called within its main product: its name, with
+        the country or manufacturer when others have the same name."""
+        prefix = f"{self.variation_group.name} - " if self.variation_group else ""
+        if prefix and self.name.startswith(prefix):
+            return self.name[len(prefix):]
+        return self.variation_name or self.name
+
     @property
     def cost_code(self):
         """Cost price as the letter code printed on barcode labels."""
         from .utils import cost_code
 
         return cost_code(self.cost_price)
+
+    @property
+    def all_pictures(self):
+        """Pictures to show customers, best first: a variation's own photo,
+        then the images of its main product. Uses prefetched images
+        ("images", "variation_group__images")."""
+        own = sorted_images(self)
+        if not self.variation_group_id:
+            return own
+        return own[:1] + sorted_images(self.variation_group)
 
     @property
     def primary_image(self):
@@ -314,6 +368,28 @@ class Product(TimeStampedModel):
 # Each product has one main (primary) image plus up to this many optional images.
 OPTIONAL_PRODUCT_IMAGES = 3
 MAX_PRODUCT_IMAGES = 1 + OPTIONAL_PRODUCT_IMAGES
+
+
+def sorted_images(owner):
+    """Images of a Product or ProductVariationGroup, the main one first."""
+    return sorted(owner.images.all(), key=lambda image: (not image.is_primary, image.sort_order, image.pk))
+
+
+class VariationGroupImage(models.Model):
+    """Images of a main product that has variations (1 main + optional ones).
+    Each variation itself has a single photo, a ProductImage."""
+
+    group = models.ForeignKey(ProductVariationGroup, on_delete=models.CASCADE, related_name="images")
+    image = models.ImageField(upload_to="products/%Y/%m/")
+    is_primary = models.BooleanField(default=False)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "created_at"]
+
+    def __str__(self):
+        return f"Image for {self.group.name}"
 
 
 class ProductImage(models.Model):

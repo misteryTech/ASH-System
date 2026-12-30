@@ -41,8 +41,7 @@ POS_PAYMENT_BUTTONS = {
 
 
 def _product_card(product):
-    images = list(product.images.all())  # prefetched
-    image = next((img for img in images if img.is_primary), images[0] if images else None)
+    image = next(iter(product.all_pictures), None)  # prefetched
     price = unit_price(product)
     return {
         "id": product.pk,
@@ -64,8 +63,8 @@ def _product_card(product):
 def pos_view(request):
     products = (
         Product.objects.filter(is_active=True, selling_price__gt=0)
-        .select_related("brand", "category")
-        .prefetch_related("images")
+        .select_related("brand", "category", "variation_group")
+        .prefetch_related("images", "variation_group__images")
         .order_by("name")
     )
     cards = [_product_card(p) for p in products]

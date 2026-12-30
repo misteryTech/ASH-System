@@ -1,0 +1,41 @@
+{# One product in the catalog window: pictures, prices, details. #}
+<div class="row g-4">
+  <div class="col-lg-6">
+    {% include "inventory/_catalog_pictures.html" with pictures=product.pictures name=product.name %}
+    {% if product.description or product.short_description %}
+    <h6 class="fw-bold mt-3">Description</h6>
+    <div>{{ product.description|default:product.short_description|linebreaksbr }}</div>
+    {% endif %}
+    {% if product.fits %}
+    <h6 class="fw-bold mt-3">Fits</h6>
+    <ul class="mb-0 ps-3">{% for line in product.fits %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+      <span class="cat-price fs-3">₱{{ product.price_now|floatformat:"2g" }}</span>
+      {% if product.on_sale %}<del class="text-muted">₱{{ product.selling_price|floatformat:"2g" }}</del>{% endif %}
+      <span class="text-muted">/ {{ product.get_unit_of_measurement_display|lower }}</span>
+      {% include "inventory/_catalog_stock.html" %}
+    </div>
+    {% if product.variation_group_id %}<div data-catalog-switcher-slot></div>{% endif %}
+    <h6 class="fw-bold">Prices</h6>
+    <table class="table table-sm cat-details" data-no-details><tbody>
+      <tr><th scope="row">Selling price</th><td>₱{{ product.selling_price|floatformat:"2g" }}</td></tr>
+      {% if product.discounted_price %}<tr><th scope="row">Discounted price</th><td>₱{{ product.discounted_price|floatformat:"2g" }}</td></tr>{% endif %}
+      {% if product.wholesale_price %}<tr><th scope="row">Wholesale price</th><td>₱{{ product.wholesale_price|floatformat:"2g" }}</td></tr>{% endif %}
+      {% if product.retail_price %}<tr><th scope="row">Retail price</th><td>₱{{ product.retail_price|floatformat:"2g" }}</td></tr>{% endif %}
+      {% if product.suggested_retail_price %}<tr><th scope="row">Suggested retail price</th><td>₱{{ product.suggested_retail_price|floatformat:"2g" }}</td></tr>{% endif %}
+      {% if product.minimum_selling_price %}<tr><th scope="row">Minimum selling price</th><td>₱{{ product.minimum_selling_price|floatformat:"2g" }}</td></tr>{% endif %}
+      {% if can.cost_monitor_view %}
+      <tr><th scope="row">Cost price</th><td>{% if product.cost_price %}₱{{ product.cost_price|floatformat:"2g" }}{% else %}Not set{% endif %}</td></tr>
+      {% if product.margin is not None %}<tr><th scope="row">Profit per unit</th><td class="{% if product.profit <= 0 %}text-danger{% else %}text-success{% endif %} fw-semibold">₱{{ product.profit|floatformat:"2g" }} ({{ product.margin|floatformat:1 }}%)</td></tr>{% endif %}
+      {% endif %}
+    </tbody></table>
+    <h6 class="fw-bold">Details</h6>
+    <table class="table table-sm cat-details mb-0" data-no-details><tbody>
+      {% for label, value in product.details %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if can.products_view %}<a href="{% url 'inventory:product_detail' product.pk %}" class="btn btn-sm btn-outline-primary mt-3"><i class="bi bi-box-arrow-up-right me-1"></i>Open full product page</a>{% endif %}
+  </div>
+</div>

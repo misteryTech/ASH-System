@@ -1,0 +1,24 @@
+{# One image slot of ProductImagesForm / VariationPhotoForm: preview, file box, remove box. #}
+<div class="col-sm-6 col-lg-3">
+  <div class="image-slot border rounded p-2 h-100 {% if slot.is_main %}border-primary{% endif %}">
+    <label class="form-label fw-semibold d-block">
+      {{ slot.image_field.label }}
+      {% if slot.is_main %}<span class="badge bg-primary ms-1">Main</span>{% else %}<span class="text-muted fw-normal small">(optional)</span>{% endif %}
+    </label>
+    <div class="ratio ratio-1x1 bg-light rounded mb-2 overflow-hidden">
+      <img class="slot-preview object-fit-contain {% if not slot.current %}d-none{% endif %}"
+           src="{% if slot.current %}{{ slot.current.image.url }}{% endif %}" alt="{{ slot.image_field.label }}">
+      <div class="slot-placeholder d-flex align-items-center justify-content-center text-muted {% if slot.current %}d-none{% endif %}">
+        <i class="bi bi-image fs-1"></i>
+      </div>
+    </div>
+    {{ slot.image_field }}
+    {% for e in slot.image_field.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+    {% if slot.current %}
+    <div class="form-check mt-2">
+      {{ slot.remove_field }}
+      <label class="form-check-label small" for="{{ slot.remove_field.id_for_label }}">Remove this image</label>
+    </div>
+    {% endif %}
+  </div>
+</div>

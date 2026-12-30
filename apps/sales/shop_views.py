@@ -6,12 +6,12 @@ import json
 
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
-from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from apps.inventory.models import Category, ProductImage
+from apps.inventory.catalog import old_physical_details
+from apps.inventory.models import Category, sorted_images
 from apps.inventory.utils import generate_barcode_png
 from apps.store import qr
 from apps.store.shop_link import shop_url
@@ -25,9 +25,34 @@ SESSION_KEY = "shop_orders"  # tokens of the orders placed from this browser
 MAX_WAITING_PER_BROWSER = 3
 
 
+def _details(product):
+    """(label, value) rows customers may see: no SKU, cost, location or stock count."""
+    rows = [
+        ("Category", product.category.name),
+        ("Brand", product.brand.name if product.brand_id else ""),
+        ("Manufacturer", product.manufacturer.name if product.manufacturer_id else ""),
+        ("Made by", product.made_by),
+        ("Country of origin", product.country_of_origin),
+        *old_physical_details(product),
+    ]
+    rows += [(v.attribute.name, f"{v.value} {v.attribute.unit}".strip()) for v in product.attribute_values.all()]
+    return [[label, str(value)] for label, value in rows if value not in (None, "")]
+
+
+def _main_products(products):
+    """{group id: name and main images} for the variations shown. The page
+    groups them into one card, like the Product Catalog."""
+    groups = {}
+    for product in products:
+        group = product.variation_group
+        if group and group.pk not in groups:
+            groups[group.pk] = {"name": group.name, "images": [img.image.url for img in sorted_images(group)]}
+    return groups
+
+
 def _card(product, show_prices):
-    images = list(product.images.all())  # prefetched
-    image = next((img for img in images if img.is_primary), images[0] if images else None)
+    images = product.all_pictures  # prefetched
+    image = images[0] if images else None
     stock = product.quantity_on_hand
     card = {
         "id": product.pk,
@@ -36,10 +61,14 @@ def _card(product, show_prices):
         "brandId": product.brand_id,
         "category": product.category_id,
         "description": product.short_description,
+        "about": product.description or product.short_description,
+        "details": _details(product),
+        "group": product.variation_group_id,
+        "label": product.variation_label if product.variation_group_id else "",
         "max": min(stock, counter_orders.MAX_QTY),  # what one order may ask for
         "status": "out" if stock <= 0 else ("low" if stock <= product.reorder_level else "in"),
         "image": image.image.url if image else "",
-        "images": [img.image.url for img in images],  # all of them, for the View button
+        "images": [img.image.url for img in images],  # all of them, for the product window
         "unit": product.get_unit_of_measurement_display(),
     }
     if show_prices:  # hidden prices are not sent to the browser at all
@@ -52,10 +81,10 @@ def _card(product, show_prices):
 def shop_view(request):
     store_settings = StoreSettings.load()
     show_prices = store_settings.shop_show_prices
-    products = (
+    products = list(
         counter_orders.shop_products()
-        .select_related("brand")
-        .prefetch_related(Prefetch("images", queryset=ProductImage.objects.order_by("-is_primary", "sort_order")))
+        .select_related("brand", "category", "manufacturer", "variation_group")
+        .prefetch_related("images", "variation_group__images", "attribute_values__attribute")
         .order_by("name")
     )
     cards = [_card(p, show_prices) for p in products]
@@ -64,6 +93,7 @@ def shop_view(request):
     my_orders = list(CounterOrder.objects.filter(token__in=tokens, status=CounterOrder.Status.PENDING).order_by("-pk")[:3])
     return render(request, "shop/home.html", {
         "products_data": cards,
+        "main_products": _main_products(products),
         "categories": categories,
         "my_orders": my_orders,
         "banners": ShopBanner.objects.filter(is_active=True).select_related("brand"),

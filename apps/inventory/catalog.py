@@ -1,5 +1,6 @@
 """Product Catalog for the Owner: the active products as picture cards, with
-prices and full details in a modal. Read-only."""
+prices and full details in a modal. Variations of one item share a card.
+Read-only."""
 
 from django.core.paginator import Paginator
 from django.db.models import F, Prefetch, Q
@@ -9,7 +10,8 @@ from apps.accounts.decorators import role_required
 from apps.accounts.models import User
 
 from .cost_monitor import margin_percent
-from .models import Brand, Category, Product, ProductImage
+from .models import Brand, Category, Product, ProductImage, sorted_images
+from .services import shared_information
 from .utils import split_label_code
 
 PAGE_SIZE = 24
@@ -44,6 +46,25 @@ def _fits(compatibility):
     return f"{text} ({years})" if years else text
 
 
+def old_physical_details(p):
+    """(label, value) for details typed before they became specifications."""
+    rows = [
+        ("Color", p.color),
+        ("Material", p.material),
+        ("Finish", p.finish),
+        ("Size", p.size),
+        ("Length", _number(p.length, "mm")),
+        ("Width", _number(p.width, "mm")),
+        ("Height", _number(p.height, "mm")),
+        ("Diameter", _number(p.diameter, "mm")),
+        ("Thickness", _number(p.thickness, "mm")),
+        ("Weight", _number(p.weight)),
+        ("Packaging", p.packaging_type),
+        ("Quantity per package", p.quantity_per_package),
+    ]
+    return [(label, value) for label, value in rows if value not in (None, "")]
+
+
 def _details(product):
     """(label, value) rows for the modal; empty ones are left out."""
     p = product
@@ -59,18 +80,7 @@ def _details(product):
         ("Part number", p.part_number),
         ("OEM number", p.oem_number),
         ("Alternate part number", p.alternate_part_number),
-        ("Color", p.color),
-        ("Material", p.material),
-        ("Finish", p.finish),
-        ("Size", p.size),
-        ("Length", _number(p.length, "mm")),
-        ("Width", _number(p.width, "mm")),
-        ("Height", _number(p.height, "mm")),
-        ("Diameter", _number(p.diameter, "mm")),
-        ("Thickness", _number(p.thickness, "mm")),
-        ("Weight", _number(p.weight)),
-        ("Packaging", p.packaging_type),
-        ("Quantity per package", p.quantity_per_package),
+        *old_physical_details(p),
         ("Usual location", str(p.location) if p.location else ""),
     ]
     rows += [(v.attribute.name, f"{v.value} {v.attribute.unit}".strip()) for v in p.attribute_values.all()]
@@ -85,10 +95,70 @@ def _prepare(product):
     p.on_sale = p.price_now < p.selling_price
     p.margin = margin_percent(p.price_now, p.cost_price) if p.cost_price else None
     p.profit = p.price_now - p.cost_price
-    p.pictures = list(p.images.all())
+    p.pictures = p.all_pictures
     p.details = _details(p)
     p.fits = [_fits(c) for c in p.compatibilities.all()]
     return p
+
+
+def _card_keys(products):
+    """What each card shows, by name: ("product", pk) or ("group", pk).
+    Only ids and names are read, so paging counts cards, not variations."""
+    cards = {}
+    for pk, name, group_id, group_name in products.values_list(
+        "pk", "name", "variation_group_id", "variation_group__name"
+    ):
+        key = ("group", group_id) if group_id else ("product", pk)
+        cards.setdefault(key, ((group_name or name).casefold(), pk))
+    return sorted(cards, key=cards.get)
+
+
+def _cards(keys, matching):
+    """The products to show for `keys`: a single product, or the first
+    variation in `matching` carrying all active ones in .variations."""
+    single_ids = [pk for kind, pk in keys if kind == "product"]
+    group_ids = [pk for kind, pk in keys if kind == "group"]
+    products = Product.objects.filter(is_active=True).filter(
+        Q(pk__in=single_ids) | Q(variation_group__in=group_ids)
+    ).select_related("category", "brand", "manufacturer", "location", "variation_group").prefetch_related(
+        Prefetch("images", queryset=ProductImage.objects.order_by("-is_primary", "sort_order")),
+        "variation_group__images", "attribute_values__attribute", "compatibilities",
+    ).order_by("pk")
+    matching_ids = set(matching.filter(variation_group__in=group_ids).values_list("pk", flat=True))
+
+    members = {}
+    for product in products:
+        key = ("group", product.variation_group_id) if product.variation_group_id else ("product", product.pk)
+        members.setdefault(key, []).append(_prepare(product))
+
+    cards = []
+    for key in keys:
+        variations = members.get(key)
+        if not variations:
+            continue
+        card = next((v for v in variations if v.pk in matching_ids), variations[0])
+        card.card_name = card.name
+        card.card_picture = card.pictures[0] if card.pictures else None
+        if key[0] == "group":
+            card.variations = variations
+            card.card_name = card.variation_group.name
+            # The window opens on the main product: its own images, or the
+            # variations' photos while it has none.
+            card.main_pictures = sorted_images(card.variation_group) or [v.pictures[0] for v in variations if v.pictures]
+            card.card_picture = next(iter(card.main_pictures), None)
+            information = dict(shared_information(variations))
+            information = {label: value for label, value in information.items() if value != "—"}
+            card.main_description = information.pop("Description", "")
+            card.main_details = list(information.items())
+            found = [v for v in variations if v.pk in matching_ids]
+            for v in found:
+                v.found = len(found) < len(variations)  # point out what a search or filter matched
+            card.price_from = min(v.price_now for v in variations)
+            card.price_to = max(v.price_now for v in variations)
+            card.stock_total = sum(v.quantity_on_hand for v in variations)
+            card.low_count = sum(v.quantity_on_hand <= v.reorder_level for v in variations)
+        cards.append(card)
+    return cards
 
 
 @role_required(User.Roles.OWNER, User.Roles.ADMIN)
@@ -110,14 +180,9 @@ def catalog_view(request):
         products = products.filter(brand_id=int(brand))
     if stock in STOCK_FILTERS:
         products = products.filter(STOCK_FILTERS[stock])
-    products = products.select_related("category", "brand", "manufacturer", "location").prefetch_related(
-        Prefetch("images", queryset=ProductImage.objects.order_by("-is_primary", "sort_order")),
-        "attribute_values__attribute", "compatibilities",
-    ).order_by("name", "pk")
 
-    page_obj = Paginator(products, PAGE_SIZE).get_page(request.GET.get("page"))
-    for product in page_obj:
-        _prepare(product)
+    page_obj = Paginator(_card_keys(products), PAGE_SIZE).get_page(request.GET.get("page"))
+    page_obj.object_list = _cards(page_obj.object_list, products)
     params = request.GET.copy()
     params.pop("page", None)
     return render(request, "inventory/catalog.html", {

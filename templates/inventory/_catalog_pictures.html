@@ -1,0 +1,7 @@
+{# Large picture with thumbnails to switch it. Needs pictures, name. #}
+<div class="cat-stage">{% if pictures %}<img src="{{ pictures.0.image.url }}" alt="{{ name }}" data-catalog-main>{% else %}<i class="bi bi-box-seam"></i>{% endif %}</div>
+{% if pictures|length > 1 %}
+<div class="cat-thumbs d-flex flex-wrap justify-content-center gap-2 mt-2">
+  {% for picture in pictures %}<button type="button" data-catalog-thumb="{{ picture.image.url }}"{% if forloop.first %} class="active"{% endif %} aria-label="Picture {{ forloop.counter }}"><img src="{{ picture.image.url }}" alt=""></button>{% endfor %}
+</div>
+{% endif %}

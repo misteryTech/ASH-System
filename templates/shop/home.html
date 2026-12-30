@@ -54,15 +54,24 @@
   .shop-brand-name { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #8a94ab; font-weight: 600; }
   .shop-name { font-weight: 600; color: var(--shop-dark); font-size: .92rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
   .shop-price { font-size: 1.15rem; font-weight: 700; color: var(--shop-primary); }
-  .shop-img.has-view { cursor: zoom-in; }
+  .shop-img { cursor: pointer; }
   .btn-view { position: absolute; right: .5rem; bottom: .5rem; border: 0; border-radius: 2rem; padding: .28rem .7rem; font-size: .78rem; font-weight: 600;
               background: rgba(1, 41, 112, .82); color: #fff; }
   .shop-img .btn-view i { font-size: .85rem; color: inherit; }
   .btn-view:hover, .btn-view:focus-visible { background: var(--shop-primary); }
 
-  /* Big picture viewer (View button) */
-  .viewer-stage { position: relative; height: 70vh; background: #f4f6fb; border-radius: .8rem; display: grid; place-items: center; overflow: hidden; }
+  /* Product window (View button) */
+  .viewer-stage { position: relative; height: min(50vh, 440px); background: #f4f6fb; border-radius: .8rem; display: grid; place-items: center; overflow: hidden; }
   .viewer-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .viewer-stage > i { font-size: 4rem; color: #b5bfd3; }
+  .viewer-variations button { display: flex; align-items: center; gap: .6rem; padding: .35rem .8rem .35rem .35rem; text-align: left; color: var(--shop-dark);
+                              border: 2px solid #e3e8f2; border-radius: .7rem; background: #fff; }
+  .viewer-variations button.active { border-color: var(--shop-primary); background: #f3f5ff; }
+  .viewer-variations img, .viewer-variations button > i { width: 46px; height: 46px; flex: none; object-fit: contain; border-radius: .45rem; background: #f4f6fb; }
+  .viewer-variations button > i { display: grid; place-items: center; font-size: 1.3rem; color: #b5bfd3; }
+  #viewer-actions .btn-add, #viewer-actions .shop-stepper { max-width: 320px; }
+  #viewer-detail-rows th { width: 42%; font-weight: 600; color: #6c7a91; }
+  #viewer-detail-rows td { overflow-wrap: anywhere; }
   .viewer-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 2.8rem; height: 2.8rem; border: 0; border-radius: 50%;
                 background: rgba(1, 41, 112, .7); color: #fff; font-size: 1.2rem; display: grid; place-items: center; }
   .viewer-nav:hover { background: var(--shop-primary); }
@@ -294,28 +303,47 @@
 </div>
 
 <div class="modal fade" id="shopViewer" tabindex="-1" aria-labelledby="viewer-name" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-md-down">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
     <div class="modal-content">
       <div class="modal-header py-2">
-        <div>
-          <h5 class="modal-title fw-bold" id="viewer-name" style="color: #012970"></h5>
-          <span class="shop-price" id="viewer-price"></span>
-        </div>
+        <h5 class="modal-title fw-bold" id="viewer-name" style="color: #012970"></h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">
-        <div class="viewer-stage" id="viewer-stage">
-          <img id="viewer-image" src="data:," alt="">
-          <button type="button" class="viewer-nav prev" id="viewer-prev" aria-label="Previous picture"><i class="bi bi-chevron-left"></i></button>
-          <button type="button" class="viewer-nav next" id="viewer-next" aria-label="Next picture"><i class="bi bi-chevron-right"></i></button>
+      <div class="modal-body" id="viewer-body">
+        <div class="row g-4">
+          <div class="col-lg-6">
+            <div class="viewer-stage" id="viewer-stage">
+              <img id="viewer-image" src="data:," alt="">
+              <i class="bi bi-box-seam" id="viewer-no-image"></i>
+              <button type="button" class="viewer-nav prev" id="viewer-prev" aria-label="Previous picture"><i class="bi bi-chevron-left"></i></button>
+              <button type="button" class="viewer-nav next" id="viewer-next" aria-label="Next picture"><i class="bi bi-chevron-right"></i></button>
+            </div>
+            <div class="text-center small text-muted my-2" id="viewer-count" aria-live="polite"></div>
+            <div class="viewer-thumbs" id="viewer-thumbs"></div>
+          </div>
+          <div class="col-lg-6">
+            <div id="viewer-summary" class="mb-3" aria-live="polite"></div>
+            <div id="viewer-variations" class="mb-3">
+              <h6 class="shop-title mb-2">Variations</h6>
+              <div class="viewer-variations d-flex flex-wrap gap-2" id="viewer-variation-list" role="group" aria-label="Variations"></div>
+            </div>
+            <div id="viewer-actions" class="mb-3"></div>
+            <div id="viewer-about" class="mb-3">
+              <h6 class="shop-title mb-1">Description</h6>
+              <div id="viewer-about-text" style="white-space: pre-line; overflow-wrap: anywhere"></div>
+            </div>
+            <div id="viewer-details">
+              <h6 class="shop-title mb-1">Details</h6>
+              <table class="table table-sm mb-0"><tbody id="viewer-detail-rows"></tbody></table>
+            </div>
+          </div>
         </div>
-        <div class="text-center small text-muted my-2" id="viewer-count" aria-live="polite"></div>
-        <div class="viewer-thumbs" id="viewer-thumbs"></div>
       </div>
     </div>
   </div>
 </div>
 
+{{ main_products|json_script:"shop-main-products" }}
 {{ products_data|json_script:"shop-products" }}
 {{ shop_settings|json_script:"shop-settings" }}
 {% endblock %}

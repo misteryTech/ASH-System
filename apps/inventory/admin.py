@@ -9,6 +9,8 @@ from .models import (
     Product,
     ProductAttribute,
     ProductAttributeValue,
+    ProductVariationGroup,
+    VariationGroupImage,
     ProductCompatibility,
     ProductImage,
     ProductPriceHistory,
@@ -77,6 +79,18 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ["category", "brand", "is_active"]
     search_fields = ["sku", "name", "barcode_number", "part_number", "oem_number"]
     inlines = [ProductImageInline, ProductCompatibilityInline, ProductAttributeValueInline, ProductSupplierInline]
+
+
+class VariationGroupImageInline(admin.TabularInline):
+    model = VariationGroupImage
+    extra = 0
+
+
+@admin.register(ProductVariationGroup)
+class ProductVariationGroupAdmin(admin.ModelAdmin):
+    inlines = [VariationGroupImageInline]
+    list_display = ["name", "created_at"]
+    search_fields = ["name"]
 
 
 @admin.register(Category)

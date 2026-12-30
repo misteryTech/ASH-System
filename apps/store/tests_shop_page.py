@@ -118,6 +118,29 @@ class ShopPageAdminTests(TestCase):
         self.assertEqual(card["images"][0], main.image.url)
         self.assertEqual(card["image"], main.image.url)
 
+    def test_variations_come_with_their_main_product(self):
+        from apps.inventory.models import ProductImage, ProductVariationGroup, VariationGroupImage
+
+        group = ProductVariationGroup.objects.create(name="Spark Plug")
+        red, blue = (
+            make_product(name=f"Spark Plug - {name}", variation_name=name, variation_group=group, quantity_on_hand=5,
+                         description="Iridium tip", country_of_origin="Japan", sku=f"SECRET-{name}", cost_price="12.34")
+            for name in ("Red", "Blue")
+        )
+        photo = ProductImage.objects.create(product=red, image=png("red.png"), is_primary=True)
+        main = VariationGroupImage.objects.create(group=group, image=png("main.png"), is_primary=True)
+        single = make_product(name="Bosch Wiper")
+        self.client.logout()
+        resp = self.client.get("/")
+        cards = {c["id"]: c for c in resp.context["products_data"]}
+        self.assertEqual(resp.context["main_products"], {group.pk: {"name": "Spark Plug", "images": [main.image.url]}})
+        self.assertEqual((cards[red.pk]["group"], cards[red.pk]["label"], cards[single.pk]["group"]), (group.pk, "Red", None))
+        self.assertEqual(cards[red.pk]["images"], [photo.image.url, main.image.url])
+        self.assertEqual(cards[blue.pk]["about"], "Iridium tip")
+        self.assertIn(["Country of origin", "Japan"], cards[blue.pk]["details"])
+        for private in ("SECRET-", "12.34"):
+            self.assertNotContains(resp, private)
+
     def test_front_page_without_banners_shows_welcome(self):
         self.client.logout()
         resp = self.client.get("/")

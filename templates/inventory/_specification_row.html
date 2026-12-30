@@ -1,0 +1,11 @@
+<div class="row g-2 mb-2" data-row>
+  <div class="col-5 col-md-4">
+    {{ row.attribute }}
+    {% for e in row.attribute.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="col">
+    <div class="input-group">{{ row.value }}<span class="input-group-text d-none" data-unit-label></span></div>
+    {% for e in row.value.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="col-auto"><button type="button" class="btn btn-outline-danger" data-row-remove title="Remove" aria-label="Remove specification"><i class="bi bi-trash"></i></button></div>
+</div>

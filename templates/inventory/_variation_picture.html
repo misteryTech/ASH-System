@@ -1,0 +1,8 @@
+{# Picture of variation `v`; managers click it to change it (variation_picture.js). #}
+{% if can.inventory_manage %}
+<label class="var-pic" title="Change picture">
+  <input type="file" class="visually-hidden" accept=".jpg,.jpeg,.png,.webp" aria-label="Change picture of {{ v.variation_label }}" data-variation-picture="{% url 'inventory:product_change_picture' v.pk %}">
+  <img src="{% if v.picture %}{{ v.picture.image.url }}{% endif %}" alt="" class="{% if not v.picture %}d-none{% endif %}">
+  <span class="var-pic-icon"><i class="bi bi-camera-fill"></i></span>
+</label>
+{% elif v.picture %}<span class="var-pic"><img src="{{ v.picture.image.url }}" alt=""></span>{% endif %}

@@ -1,0 +1,33 @@
+<div class="variation-card border rounded p-3 mb-2" data-row>
+  <div class="d-flex gap-3">
+    <label class="variation-picture" title="Choose a picture for this variation">
+      {{ row.image }}
+      <img class="d-none" alt="" data-picture-preview>
+      <i class="bi bi-camera fs-5" data-picture-placeholder></i>
+    </label>
+    <div class="variation-fields">
+      {% for field in row %}{% if field.name != "image" %}
+      <div class="vf-{{ field.name }}">
+        <label class="form-label small mb-1" for="{{ field.id_for_label }}">{{ field.label }}{% if field.name == "cost_price" or field.name == "selling_price" %} <span class="text-danger">*</span>{% endif %}</label>
+        {% if field.name == "location" %}
+        <div class="input-group flex-nowrap">
+          {{ field }}
+          <button type="button" class="btn btn-outline-primary px-2" data-location-add="{{ field.id_for_label }}" title="Add a new location" aria-label="Add a new location"><i class="bi bi-plus-lg"></i></button>
+        </div>
+        {% elif field.name == "manufacturer" %}
+        <div class="input-group flex-nowrap">
+          {{ field }}
+          <button type="button" class="btn btn-outline-primary px-2" data-lookup-add="manufacturer" data-lookup-target="{{ field.id_for_label }}" title="Not listed? Add a new manufacturer" aria-label="Add a new manufacturer"><i class="bi bi-plus-lg"></i></button>
+        </div>
+        {% else %}{{ field }}{% endif %}
+        {% for e in field.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+      </div>
+      {% endif %}{% endfor %}
+    </div>
+    <button type="button" class="btn btn-outline-danger align-self-start" data-row-remove title="Remove" aria-label="Remove variation"><i class="bi bi-trash"></i></button>
+  </div>
+  {% for e in row.image.errors %}<div class="field-error text-danger small mt-2">Photo: {{ e }}</div>{% endfor %}
+  {% for e in row.non_field_errors %}<div class="field-error text-danger small mt-2">{{ e }}</div>{% endfor %}
+  <div class="text-danger small fw-semibold mt-2 d-none" data-duplicate-warning role="status"></div>
+  <div class="price-warning small mt-2 d-none" data-price-warning role="status"></div>
+</div>

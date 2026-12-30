@@ -4,7 +4,7 @@
  * with every column of that row as "Heading: value", the row's action
  * buttons, and any extra fields the page put in
  * <template class="row-details"><dt>Label</dt><dd>Value</dd>…</template>
- * inside the <tr>.
+ * inside the <tr>. A row with data-detail-modal="#id" opens that window instead.
  *
  * Skipped: tables marked data-no-details, tables inside a modal, and tables
  * used to fill in a form (select boxes, checkboxes, text areas in the rows).
@@ -53,6 +53,10 @@
   }
 
   function open(table, tr) {
+    if (tr.dataset.detailModal) {
+      bootstrap.Modal.getOrCreateInstance(document.querySelector(tr.dataset.detailModal)).show();
+      return;
+    }
     const heads = table._rowHeadings;
     fieldsEl.replaceChildren();
     actionsEl.replaceChildren();

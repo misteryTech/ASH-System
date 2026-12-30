@@ -44,7 +44,7 @@ class RowDetailsTests(TestCase):
 
     def test_fill_in_tables_are_opted_out(self):
         for path in ("templates/users/role_permissions.html", "templates/store/settings.html",
-                     "templates/inventory/product_form.html"):
+                     "templates/inventory/_registered_variations.html"):
             text = (Path(settings.BASE_DIR) / path).read_text(encoding="utf-8")
             self.assertIn("<table data-no-details", text, path)
 

@@ -1,5 +1,5 @@
 {% extends 'base/base.html' %}
-{% load static %}
+{% load static asset_tags lookup_tags %}
 
 {% block title %}{% if is_edit %}Edit Product{% else %}Add Product{% endif %}{% endblock %}
 {% block page_title %}Inventory{% endblock %}
@@ -12,11 +12,50 @@
     margin-top: 1.75rem;
     padding-top: 1.25rem;
   }
+  .card-title [data-single-only], .card-title [data-variations-only] { color: inherit; font: inherit; }
+  #edit-variation { scroll-margin-top: 70px; } /* clear of the fixed header */
+  .variation-picture {
+    display: flex; align-items: center; justify-content: center; position: relative;
+    flex: none; width: 64px; height: 64px; margin-top: 1.6rem; overflow: hidden; cursor: pointer;
+    border: 1px dashed #adb5bd; border-radius: .375rem; color: #6c757d;
+  }
+  .variation-picture:hover, .variation-picture:focus-within { border-color: #0d6efd; color: #0d6efd; }
+  .variation-picture img { width: 100%; height: 100%; object-fit: cover; }
+  /* One variation: two lines on a computer, fewer boxes per line on small screens. */
+  .variation-card { background: #fbfcff; }
+  .variation-card > div > .btn { margin-top: 1.6rem; }
+  .variation-fields { flex: 1; min-width: 0; display: grid; gap: .6rem .75rem; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); align-items: start; }
+  .variation-fields > div { min-width: 0; }
+  .variation-fields .form-label { white-space: nowrap; }
+  @media (min-width: 992px) {
+    .variation-fields { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: .6rem; }
+    .vf-variation { grid-column: span 8; } .vf-country_of_origin { grid-column: span 5; }
+    .vf-manufacturer { grid-column: span 7; } .vf-unit_of_measurement { grid-column: span 4; }
+    .vf-cost_price, .vf-selling_price, .vf-sku, .vf-barcode_number, .vf-part_number, .vf-reorder_level { grid-column: span 3; }
+    .vf-location { grid-column: span 6; }
+  }
+  @media (max-width: 575px) {
+    .variation-card > div { flex-wrap: wrap; }
+    .variation-fields { order: 3; flex-basis: 100%; }
+    .variation-card > div > .btn, .variation-picture { margin-top: 0; }
+    .variation-card > div > .btn { margin-left: auto; }
+  }
+  .price-warning { color: #8a5a00; font-weight: 600; }
 </style>
 {% endblock %}
 
 {% block content %}
 
+{% if registered %}
+<div class="alert alert-warning" id="already-registered">
+  <h6><i class="bi bi-exclamation-triangle"></i> This product is already registered</h6>
+  <p class="mb-2"><a href="{% url 'inventory:product_detail' registered.pk %}" target="_blank">{{ registered.variation_group.name|default:registered.name }}</a>
+    {% if registered.brand %}({{ registered.brand.name }}){% endif %} already exists, so it is not registered again. If only the country, manufacturer, color or size is different, add it as a variation.</p>
+  <div class="mb-3">{% include 'inventory/_registered_variations.html' %}</div>
+  {% if with_variations %}<button type="button" class="btn btn-sm btn-warning" id="addToExistingBtn" data-add-to-existing="{{ registered.pk }}">Add these variations to it</button>
+  {% else %}<a href="{% url 'inventory:product_create' %}?variation_of={{ registered.pk }}" class="btn btn-sm btn-warning">Add as a variation</a>{% endif %}
+</div>
+{% endif %}
 {% if possible_duplicates %}
 <div class="alert alert-warning">
   <h6><i class="bi bi-exclamation-triangle"></i> Possible duplicate product found</h6>
@@ -27,7 +66,7 @@
       <a href="{% url 'inventory:product_detail' dup.pk %}" target="_blank">{{ dup.name }}</a>
       — SKU: <code>{{ dup.sku }}</code>
       {% if dup.brand %} — Brand: {{ dup.brand.name }}{% endif %}
-      {% if dup.size %} — Size: {{ dup.size }}{% endif %}
+      — <a href="{% url 'inventory:product_create' %}?variation_of={{ dup.pk }}">Add as a variation of this instead</a>
     </li>
     {% endfor %}
   </ul>
@@ -42,55 +81,111 @@
   <div class="card">
     <div class="card-body pt-4">
 
+      {% if siblings %}
+      <section class="form-section" id="main-product">
+        <div class="text-muted small">Main product</div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h4 class="mb-0">{{ product.variation_group.name }}</h4>
+          <a href="{% url 'inventory:main_product_edit' product.pk %}" class="btn btn-outline-primary" data-switch-variation><i class="bi bi-pencil-square me-1"></i>Edit Main Product</a>
+        </div>
+      </section>
+      {% endif %}
+      {% if variation_source %}
+      <input type="hidden" name="variation_of" value="{{ variation_source.pk }}">
+      <div class="alert alert-info">Adding variations to <strong>{{ variation_source.variation_group.name|default:variation_source.name }}</strong>. The shared details are copied from <strong>{{ variation_source.name }}</strong>. The main product's images stay as they are.</div>
+      {% if not variation_source.variation_group %}
+      <section class="form-section mb-3">
+        <label class="form-label" for="existing-variation">Variation name of the existing product <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" style="max-width: 420px" id="existing-variation" name="existing_variation" maxlength="100" value="{{ existing_variation }}" placeholder="e.g. its country, color or size" required>
+        <div class="form-text">"{{ variation_source.name }}" (SKU {{ variation_source.sku }}) is a single product now. It becomes the first variation and keeps its stock, prices and history.</div>
+        {% if existing_error %}<div class="field-error text-danger small mt-1">{{ existing_error }}</div>{% endif %}
+      </section>
+      {% endif %}
+      {% elif not is_edit %}
+      <!-- Single or variations -->
+      <section class="form-section" id="registration-type">
+        <h5 class="card-title pt-0">What are you registering?</h5>
+        <div class="btn-group" role="group" aria-label="Registration type">
+          <input type="radio" class="btn-check" name="registration_type" id="type-single" value="single" autocomplete="off" {% if not with_variations %}checked{% endif %}>
+          <label class="btn btn-outline-primary" for="type-single"><i class="bi bi-box me-1"></i> Single Product</label>
+          <input type="radio" class="btn-check" name="registration_type" id="type-variations" value="variations" autocomplete="off" {% if with_variations %}checked{% endif %}>
+          <label class="btn btn-outline-primary" for="type-variations"><i class="bi bi-diagram-3 me-1"></i> With Variations</label>
+        </div>
+        <div class="form-text">With variations: enter the shared details once, then list each color, size, country or manufacturer.</div>
+      </section>
+      {% endif %}
+
+      {% if not variation_source %}
       <!-- Images -->
       <section class="form-section" id="images-section">
-        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-images"></i></span> Images</h5>
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-blue rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-images"></i></span> {% if siblings %}Main Product Images{% else %}<span data-single-only{% if with_variations %} class="d-none"{% endif %}>Images</span><span data-variations-only{% if not with_variations %} class="d-none"{% endif %}>Main Product Images</span>{% endif %}</h5>
         <p class="text-muted small">
           Upload 1 main image and up to 3 optional images (JPG, PNG or WEBP, max 5 MB each).
           The main image is the one shown in lists. Choosing a file for a slot that already has an image replaces it.
-          {% if form.errors or images_form.errors %}<br><strong>If the form showed errors, choose your image files again before saving.</strong>{% endif %}
+          {% if siblings %}<br>These belong to the main product and are shown with every variation.{% else %}<span data-variations-only{% if not with_variations %} class="d-none"{% endif %}><br>These are for the main product, e.g. for marketing and product details. Each variation gets its own single photo below.</span>{% endif %}
+          {% if form.errors or images_form.errors or possible_duplicates or registered %}<br><strong>If the form showed errors, choose your image files again before saving.</strong>{% endif %}
         </p>
         <div class="row g-3">
           {% for slot in images_form.slots %}
-          <div class="col-sm-6 col-lg-3">
-            <div class="image-slot border rounded p-2 h-100 {% if slot.is_main %}border-primary{% endif %}">
-              <label class="form-label fw-semibold d-block">
-                {{ slot.image_field.label }}
-                {% if slot.is_main %}<span class="badge bg-primary ms-1">Main</span>{% else %}<span class="text-muted fw-normal small">(optional)</span>{% endif %}
-              </label>
-              <div class="ratio ratio-1x1 bg-light rounded mb-2 overflow-hidden">
-                <img class="slot-preview object-fit-contain {% if not slot.current %}d-none{% endif %}"
-                     src="{% if slot.current %}{{ slot.current.image.url }}{% endif %}" alt="{{ slot.image_field.label }}">
-                <div class="slot-placeholder d-flex align-items-center justify-content-center text-muted {% if slot.current %}d-none{% endif %}">
-                  <i class="bi bi-image fs-1"></i>
-                </div>
-              </div>
-              {{ slot.image_field }}
-              {% for e in slot.image_field.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
-              {% if slot.current %}
-              <div class="form-check mt-2">
-                {{ slot.remove_field }}
-                <label class="form-check-label small" for="{{ slot.remove_field.id_for_label }}">Remove this image</label>
-              </div>
-              {% endif %}
-            </div>
-          </div>
+          {% include 'inventory/_image_slot.html' %}
           {% endfor %}
         </div>
       </section>
+      {% endif %}
+
+      {% if siblings %}
+      <!-- The variation being edited is checked; its one photo is right below -->
+      <section class="form-section" id="edit-variation">
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-purple rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-diagram-3"></i></span> Variations</h5>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Variation to edit">
+          {% for v in siblings %}
+          <a href="{% url 'inventory:product_edit' v.pk %}#edit-variation" class="btn {% if v.pk == product.pk %}btn-primary{% else %}btn-outline-secondary{% endif %} d-inline-flex align-items-center gap-2" {% if v.pk == product.pk %}aria-current="true"{% else %}data-switch-variation{% endif %}>
+            <i class="bi {% if v.pk == product.pk %}bi-check-circle-fill{% else %}bi-circle{% endif %}"></i>
+            {% if v.picture %}<img src="{{ v.picture.image.url }}" alt="" class="rounded" style="width: 28px; height: 28px; object-fit: cover">{% endif %}
+            {{ v.variation_label }}
+          </a>
+          {% endfor %}
+        </div>
+        <div class="form-text">Click a variation to see its photo and edit it. Everything below is saved for the checked variation only, except the main product's name. To change the descriptions, category or brand for all variations, use Edit Main Product.</div>
+        {% if photo_form %}
+        <div id="photo-section" class="mt-3">
+          <h6 class="fw-bold mb-1">Photo of {{ product.variation_label }}</h6>
+          <p class="text-muted small">One photo for this variation only. Without it, the main product image is shown.</p>
+          <div class="row g-3">
+            {% for slot in photo_form.slots %}{% include 'inventory/_image_slot.html' %}{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </section>
+      {% endif %}
 
       <!-- Basic Info -->
       <section class="form-section">
         <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-teal rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-info-circle"></i></span> Basic Info</h5>
         <div class="row g-3">
-          <div class="col-md-8">
-            <label class="form-label">Product Name <span class="text-danger">*</span></label>
-            {{ form.name }}
+          <div class="{% if siblings %}col-md-5{% else %}col-md-8{% endif %}">
+            <label class="form-label" for="{{ form.name.id_for_label }}">{% if siblings %}Main Product Name{% else %}Product Name{% endif %} <span class="text-danger">*</span></label>
+            {% if variation_source %}<input type="hidden" name="name" value="{{ form.name.value }}"><input type="text" class="form-control" value="{{ form.name.value }}" disabled>{% else %}{{ form.name }}{% endif %}
+            {% if siblings %}<div class="form-text">Changing this renames all its variations.</div>{% endif %}
+            {% if not is_edit and not variation_source %}<div id="name-check" data-url="{% url 'inventory:product_name_check' %}" aria-live="polite"></div>{% endif %}
             {% for e in form.name.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
+          {% if siblings %}
+          <div class="col-md-3">
+            <label class="form-label" for="{{ form.variation_name.id_for_label }}">Variation</label>
+            {{ form.variation_name }}
+            <div class="form-text">Blank: uses the country or manufacturer.</div>
+            {% for e in form.variation_name.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          {% endif %}
           <div class="col-md-4">
             <label class="form-label">Category <span class="text-danger">*</span></label>
-            {{ form.category }}
+            <div class="input-group">
+              {{ form.category }}
+              <button type="button" class="btn btn-outline-primary" data-lookup-add="category" data-lookup-target="{{ form.category.id_for_label }}" title="Not listed? Add a new category">
+                <i class="bi bi-plus-lg"></i> New
+              </button>
+            </div>
             {% for e in form.category.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
           <div class="col-12">
@@ -103,21 +198,38 @@
           </div>
           <div class="col-md-4">
             <label class="form-label">Brand</label>
-            {{ form.brand }}
+            <div class="input-group">
+              {{ form.brand }}
+              <button type="button" class="btn btn-outline-primary" data-lookup-add="brand" data-lookup-target="{{ form.brand.id_for_label }}" title="Not listed? Add a new brand">
+                <i class="bi bi-plus-lg"></i> New
+              </button>
+            </div>
+            {% for e in form.brand.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4{% if with_variations %} d-none{% endif %}" data-single-only>
             <label class="form-label">Manufacturer</label>
-            {{ form.manufacturer }}
+            <div class="input-group">
+              {{ form.manufacturer }}
+              <button type="button" class="btn btn-outline-primary" data-lookup-add="manufacturer" data-lookup-target="{{ form.manufacturer.id_for_label }}" title="Not listed? Add a new manufacturer">
+                <i class="bi bi-plus-lg"></i> New
+              </button>
+            </div>
+            {% for e in form.manufacturer.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
           </div>
           <div class="col-md-4">
             <label class="form-label">Made By</label>
             {{ form.made_by }}
           </div>
-          <div class="col-md-6">
+          <div class="col-md-4{% if with_variations %} d-none{% endif %}" data-single-only>
             <label class="form-label">Country of Origin</label>
             {{ form.country_of_origin }}
           </div>
-          <div class="col-md-6 d-flex align-items-end">
+          <div class="col-md-4{% if with_variations %} d-none{% endif %}" data-single-only>
+            <label class="form-label">Unit of Measurement <span class="text-danger">*</span></label>
+            {{ form.unit_of_measurement }}
+            {% for e in form.unit_of_measurement.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
             <div class="form-check">
               {{ form.is_active }}
               <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Active</label>
@@ -127,7 +239,7 @@
       </section>
 
       <!-- Pricing & Stock -->
-      <section class="form-section">
+      <section class="form-section {% if with_variations %}d-none{% endif %}" data-single-only>
         <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-green rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-cash-stack"></i></span> Pricing &amp; Stock</h5>
         <div class="row g-3">
           <div class="col-md-3">
@@ -139,6 +251,7 @@
             <label class="form-label">Selling Price <span class="text-danger">*</span></label>
             {{ form.selling_price }}
             {% for e in form.selling_price.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
+            <div class="price-warning small mt-1 d-none" id="single-price-warning" role="status"></div>
           </div>
           <div class="col-md-3">
             <label class="form-label">Minimum Selling Price</label>
@@ -169,7 +282,7 @@
       </section>
 
       <!-- Identifiers -->
-      <section class="form-section">
+      <section class="form-section {% if with_variations %}d-none{% endif %}" data-single-only>
         <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-purple rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-upc"></i></span> Identifiers</h5>
         <div class="row g-3">
           <div class="col-md-6">
@@ -209,60 +322,64 @@
         </div>
       </section>
 
-      <!-- Physical -->
-      <section class="form-section">
-        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-rulers"></i></span> Physical Details</h5>
-        <div class="row g-3">
-          <div class="col-md-3"><label class="form-label">Color</label>{{ form.color }}</div>
-          <div class="col-md-3"><label class="form-label">Material</label>{{ form.material }}</div>
-          <div class="col-md-3"><label class="form-label">Finish</label>{{ form.finish }}</div>
-          <div class="col-md-3"><label class="form-label">Size</label>{{ form.size }}</div>
-          <div class="col-md-2"><label class="form-label">Length (mm)</label>{{ form.length }}</div>
-          <div class="col-md-2"><label class="form-label">Width (mm)</label>{{ form.width }}</div>
-          <div class="col-md-2"><label class="form-label">Height (mm)</label>{{ form.height }}</div>
-          <div class="col-md-2"><label class="form-label">Diameter (mm)</label>{{ form.diameter }}</div>
-          <div class="col-md-2"><label class="form-label">Thickness (mm)</label>{{ form.thickness }}</div>
-          <div class="col-md-2"><label class="form-label">Weight</label>{{ form.weight }}</div>
-          <div class="col-md-3">
-            <label class="form-label">Unit of Measurement <span class="text-danger">*</span></label>
-            {{ form.unit_of_measurement }}
-            {% for e in form.unit_of_measurement.errors %}<div class="field-error text-danger small mt-1">{{ e }}</div>{% endfor %}
-          </div>
-          <div class="col-md-5"><label class="form-label">Packaging Type</label>{{ form.packaging_type }}</div>
-          <div class="col-md-4"><label class="form-label">Quantity per Package</label>{{ form.quantity_per_package }}</div>
-        </div>
-      </section>
-
       <!-- Specifications -->
       <section class="form-section">
-        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-gray rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-list-check"></i></span> Specifications <span class="text-muted fw-normal small">(optional)</span></h5>
-        <p class="text-muted small">Add category-specific specifications (thread size, voltage, viscosity grade, etc.). Pick an attribute and enter its value; leave rows blank to skip them.</p>
-        {{ attr_formset.management_form }}
-        <div class="table-responsive">
-          <table data-no-details class="table table-bordered align-middle mb-0">
-            <thead><tr><th style="width: 40%">Attribute</th><th>Value</th><th style="width: 10%">Remove</th></tr></thead>
-            <tbody>
-              {% for aform in attr_formset %}
-              <tr>
-                <td>{{ aform.id }}{{ aform.attribute }}
-                  {% for e in aform.attribute.errors %}<div class="field-error text-danger small">{{ e }}</div>{% endfor %}
-                </td>
-                <td>{{ aform.value }}
-                  {% for e in aform.value.errors %}<div class="field-error text-danger small">{{ e }}</div>{% endfor %}
-                </td>
-                <td class="text-center">{% if aform.instance.pk %}{{ aform.DELETE }}{% endif %}</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-orange rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-list-check"></i></span> Specifications <span class="text-muted fw-normal small">(optional)</span></h5>
+        <p class="text-muted small">Add only what applies to this product: color, size, material, weight, voltage and so on. Pick a suggested attribute or type your own.<span data-variations-only{% if not with_variations %} class="d-none"{% endif %}> These are shared by all variations.</span></p>
+        {{ specs.management_form }}
+        <div data-rows="spec">
+          <div data-rows-body>
+            {% for row in specs.visible_rows %}{% include 'inventory/_specification_row.html' %}{% endfor %}
+          </div>
+          <template>{% include 'inventory/_specification_row.html' with row=specs.empty_form %}</template>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-row-add><i class="bi bi-plus-lg"></i> Add Specification</button>
+        </div>
+        <datalist id="spec-attributes">
+          {% for attribute in spec_attributes %}<option value="{{ attribute.name }}" data-unit="{{ attribute.unit }}">{% endfor %}
+        </datalist>
+      </section>
+
+      {% if not is_edit %}
+      <!-- Variations -->
+      <section class="form-section {% if not with_variations %}d-none{% endif %}" data-variations-only>
+        <h5 class="card-title d-flex align-items-center gap-2 pt-0"><span class="card-icon card-icon-sm icon-purple rounded-circle d-flex align-items-center justify-content-center"><i class="bi bi-diagram-3"></i></span> Variations</h5>
+        <p class="text-muted small">One row for each variation, with its own country, manufacturer, unit, SKU, barcode, price, reorder level, location and stock. The same name can be used again if the country or manufacturer is different. If only the country or manufacturer differs, leave the variation name blank. A new row copies the manufacturer, unit, prices, reorder level and location of the row above it.
+          <br>Photo is optional, one for each variation. Without it, the main product image is shown.
+          {% if with_variations and variations.is_bound %}<br><strong>Choose the pictures again before saving: files are not kept after an error.</strong>{% endif %}</p>
+        {% for e in variations.non_form_errors %}<div class="field-error text-danger small mb-2">{{ e }}</div>{% endfor %}
+        {{ variations.management_form }}
+        {% if variation_source %}
+        <div class="mb-3">{% include 'inventory/_registered_variations.html' %}</div>
+        <h6 class="fw-bold">New variations to add</h6>
+        {% endif %}
+        <datalist id="variation-names">{% for name in variation_names %}<option value="{{ name }}">{% endfor %}</datalist>
+        <div data-rows="var">
+          {% if reusable_variations %}
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-sm-auto"><label class="col-form-label" for="copy-variations">Copy variations from</label></div>
+            <div class="col-sm-6 col-lg-5">
+              <select class="form-select" id="copy-variations" autocomplete="off">
+                <option value="">— Choose a registered item —</option>
+                {% for group in reusable_variations %}<option value="{{ group.id }}">{{ group.name }} ({% for row in group.rows|slice:":4" %}{{ row.variation }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if group.rows|length > 4 %}, …{% endif %})</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          {{ reusable_variations|json_script:"reusable-variations" }}
+          {% endif %}
+          <div data-rows-body>
+            {% for row in variations.visible_rows %}{% include 'inventory/_variation_row.html' %}{% endfor %}
+          </div>
+          <template>{% include 'inventory/_variation_row.html' with row=variations.empty_form %}</template>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-row-add><i class="bi bi-plus-lg"></i> Add Variation</button>
         </div>
       </section>
+      {% endif %}
 
     </div>
   </div>
 
   <div class="mt-3 d-flex gap-2">
-    <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Product{% endif %}</button>
+    <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}<span data-single-only{% if with_variations %} class="d-none"{% endif %}>Create Product</span><span data-variations-only{% if not with_variations %} class="d-none"{% endif %}>Create Variations</span>{% endif %}</button>
     <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Cancel</a>
   </div>
 </form>
@@ -270,25 +387,13 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% versioned_static 'assets/js/product_form.js' %}"></script>
+<script src="{% versioned_static 'assets/js/image_slots.js' %}"></script>
+<script src="{% versioned_static 'assets/js/registration_checks.js' %}"></script>
+{% lookup_quick_add "category" "brand" "manufacturer" %}
 {% include 'inventory/_location_quick_add.html' %}
 <script src="{% static 'assets/js/location_quick_add.js' %}"></script>
 <script>
-  // Live preview for each image slot as soon as a file is chosen.
-  document.querySelectorAll('#images-section input[type="file"]').forEach(function (input) {
-    input.addEventListener('change', function () {
-      const box = input.closest('.image-slot');
-      const preview = box.querySelector('.slot-preview');
-      const placeholder = box.querySelector('.slot-placeholder');
-      const file = input.files && input.files[0];
-      if (!file) return;
-      preview.src = URL.createObjectURL(file);
-      preview.classList.remove('d-none');
-      placeholder.classList.add('d-none');
-      const remove = box.querySelector('input[type="checkbox"]');
-      if (remove) remove.checked = false;
-    });
-  });
-
   document.getElementById('saveAnywayBtn')?.addEventListener('click', function () {
     document.getElementById('confirmDuplicateInput').value = '1';
     document.getElementById('product-form').submit();

@@ -10,9 +10,12 @@ urlpatterns = [
     # Products
     path("products/", views.product_list, name="product_list"),
     path("products/create/", views.product_create, name="product_create"),
+    path("products/check-name/", views.product_name_check, name="product_name_check"),
     path("products/<int:pk>/", views.product_detail, name="product_detail"),
     path("products/<int:pk>/edit/", views.product_edit, name="product_edit"),
+    path("products/<int:pk>/edit-main/", views.main_product_edit, name="main_product_edit"),
     path("products/<int:pk>/add-stock/", views.product_add_stock, name="product_add_stock"),
+    path("products/<int:pk>/picture/", views.product_change_picture, name="product_change_picture"),
     path("products/<int:pk>/images/upload/", views.product_image_upload, name="product_image_upload"),
     path("products/<int:pk>/images/<int:image_id>/delete/", views.product_image_delete, name="product_image_delete"),
     path(
@@ -34,6 +37,8 @@ urlpatterns = [
     path("stock/batches/<int:pk>/labels/reprint/", views.stock_batch_labels_reprint, name="stock_batch_labels_reprint"),
     path("stock/batches/<int:pk>/barcode/", views.stock_batch_barcode_image, name="stock_batch_barcode_image"),
     path("stock/cost-monitor/", views.cost_monitor, name="cost_monitor"),
+    # "+ New" windows (category, brand, manufacturer, supplier)
+    path("lookups/<str:kind>/quick-add/", views.lookup_quick_add, name="lookup_quick_add"),
     # Categories
     path("categories/", views.category_list, name="category_list"),
     path("categories/<int:pk>/edit/", views.category_edit, name="category_edit"),

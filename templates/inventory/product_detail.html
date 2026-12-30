@@ -1,9 +1,9 @@
 {% extends 'base/base.html' %}
-{% load static %}
+{% load static lookup_tags %}
 
-{% block title %}{{ product.name }}{% endblock %}
+{% block title %}{{ product.variation_group.name|default:product.name }}{% endblock %}
 {% block page_title %}Inventory{% endblock %}
-{% block breadcrumb %}{{ product.name }}{% endblock %}
+{% block breadcrumb %}{{ product.variation_group.name|default:product.name }}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -29,9 +29,45 @@
 
 {% block content %}
 
+{% if product.variation_group %}
+<!-- Main product and its variations; the selected one is shown below. -->
+<div class="card" data-picture-reload>
+  <div class="card-body pt-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div class="pd-header">
+        <h4 class="mb-0 pd-title">{{ product.variation_group.name }}</h4>
+        <span class="text-muted">{{ product.category.name }}{% if product.brand %} · {{ product.brand.name }}{% endif %} · {{ variations|length }} variation{{ variations|length|pluralize }} · {{ variations_stock }} in stock</span>
+      </div>
+      <div class="d-flex gap-2 pd-actions">
+        {% if can.inventory_manage %}<a href="{% url 'inventory:main_product_edit' product.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Edit Main Product</a>
+        <a href="{% url 'inventory:product_create' %}?variation_of={{ product.pk }}" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Add Variation</a>{% endif %}
+        <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Back to List</a>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table data-no-details class="table align-middle mb-0 pd-table">
+        <thead><tr><th>Variation</th><th>SKU</th><th>Country</th><th>Manufacturer</th><th>Unit</th><th class="text-end">Stock</th><th class="text-end">Selling Price</th><th></th></tr></thead>
+        <tbody>
+          {% for v in variations %}
+          <tr{% if v.pk == product.pk %} class="table-primary" aria-current="true"{% endif %}>
+            <td><div class="var-name">{% include 'inventory/_variation_picture.html' %}<div><a href="{% url 'inventory:product_detail' v.pk %}" class="fw-semibold">{{ v.variation_label }}</a>{% if not v.is_active %} <span class="badge bg-danger">Inactive</span>{% endif %}</div></div></td>
+            <td><code>{{ v.sku }}</code></td><td>{{ v.country_of_origin|default:"—" }}</td><td>{{ v.manufacturer.name|default:"—" }}</td><td>{{ v.get_unit_of_measurement_display }}</td>
+            <td class="text-end">{{ v.quantity_on_hand }}</td><td class="text-end">₱{{ v.selling_price|floatformat:"2g" }}</td>
+            <td class="text-end text-nowrap">{% if v.pk == product.pk %}<span class="badge bg-primary">Shown below</span>{% else %}<a href="{% url 'inventory:product_detail' v.pk %}" class="btn btn-sm btn-outline-primary">View</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if can.inventory_manage %}<div class="form-text">Click a picture to change it.</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <div class="pd-header">
-    <h4 class="mb-0 pd-title">{{ product.name }}</h4>
+    {% if product.variation_group %}<h5 class="mb-0 pd-title"><span class="text-muted fw-normal">Variation:</span> {{ product.variation_label }}</h5>
+    {% else %}<h4 class="mb-0 pd-title">{{ product.name }}</h4>{% endif %}
     <span class="text-muted">SKU: <code>{{ product.sku }}</code></span>
     {% if product.is_active %}<span class="badge bg-success ms-2">Active</span>{% else %}<span class="badge bg-danger ms-2">Inactive</span>{% endif %}
     {% if product.quantity_on_hand <= product.reorder_level %}
@@ -45,7 +81,8 @@
     </button>
     <a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a>
     {% endif %}
-    <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Back to List</a>
+    {% if not product.variation_group %}{% if can.inventory_manage %}<a href="{% url 'inventory:product_create' %}?variation_of={{ product.pk }}" class="btn btn-outline-primary"><i class="bi bi-diagram-3"></i> Add Variation</a>
+    {% endif %}<a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary">Back to List</a>{% endif %}
   </div>
 </div>
 
@@ -104,6 +141,22 @@
     <!-- Images -->
     <div class="card">
       <div class="card-body">
+        {% if product.variation_group %}
+        <h5 class="card-title">Photo of {{ product.variation_label }}</h5>
+        <div class="row g-2 pd-images" id="variation-photo">
+          {% if variation_photo %}<div class="col-6"><img src="{{ variation_photo.image.url }}" class="img-fluid rounded" alt="{{ product.name }}"></div>
+          {% else %}<div class="col-12 text-muted small">No photo yet. The main product image is shown instead.</div>{% endif %}
+        </div>
+        <h5 class="card-title">Main Product Images</h5>
+        <div class="row g-2 pd-images" id="main-images">
+          {% for image in main_images %}
+          <div class="col-6"><div class="position-relative"><img src="{{ image.image.url }}" class="img-fluid rounded" alt="{{ product.variation_group.name }}">{% if forloop.first %}<span class="badge bg-primary position-absolute top-0 start-0 m-1">Main</span>{% endif %}</div></div>
+          {% empty %}
+          <div class="col-12 text-muted small">No images uploaded yet.</div>
+          {% endfor %}
+        </div>
+        {% if can.inventory_manage %}<a href="{% url 'inventory:product_edit' product.pk %}" class="btn btn-sm btn-outline-primary mt-3"><i class="bi bi-images me-1"></i> Change Images</a>{% endif %}
+        {% else %}
         <h5 class="card-title">Images</h5>
         <div class="row g-2 pd-images">
           {% for image in product.images.all %}
@@ -147,6 +200,7 @@
         </form>
         {% endif %}
         {% endif %}
+        {% endif %}
       </div>
     </div>
 
@@ -159,7 +213,6 @@
         <ul class="nav nav-tabs nav-tabs-bordered pd-tabs">
           <li class="nav-item"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#d-overview">Overview</button></li>
           <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#d-identifiers">Identifiers</button></li>
-          <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#d-physical">Physical</button></li>
           <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#d-specs">Specifications</button></li>
           <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#d-pricing">Pricing</button></li>
           <li class="nav-item"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#d-batches">Batches</button></li>
@@ -174,6 +227,7 @@
             <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Manufacturer</div><div class="col-lg-9">{{ product.manufacturer.name|default:"—" }}</div></div>
             <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Made By</div><div class="col-lg-9">{{ product.made_by|default:"—" }}</div></div>
             <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Country of Origin</div><div class="col-lg-9">{{ product.country_of_origin|default:"—" }}</div></div>
+            <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Unit of Measurement</div><div class="col-lg-9">{{ product.get_unit_of_measurement_display }}</div></div>
             <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Short Description</div><div class="col-lg-9">{{ product.short_description|default:"—" }}</div></div>
             <div class="row mb-2"><div class="col-lg-3 fw-bold text-muted">Description</div><div class="col-lg-9">{{ product.description|linebreaksbr|default:"—" }}</div></div>
           </div>
@@ -188,18 +242,6 @@
             <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Supplier Part Number</div><div class="col-lg-8">{{ product.supplier_part_number|default:"—" }}</div></div>
           </div>
 
-          <div class="tab-pane fade" id="d-physical">
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Color</div><div class="col-lg-8">{{ product.color|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Material</div><div class="col-lg-8">{{ product.material|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Finish</div><div class="col-lg-8">{{ product.finish|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Size</div><div class="col-lg-8">{{ product.size|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Dimensions (L×W×H)</div><div class="col-lg-8">{{ product.length|default:"—" }} × {{ product.width|default:"—" }} × {{ product.height|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Diameter / Thickness</div><div class="col-lg-8">{{ product.diameter|default:"—" }} / {{ product.thickness|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Weight</div><div class="col-lg-8">{{ product.weight|default:"—" }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Unit of Measurement</div><div class="col-lg-8">{{ product.get_unit_of_measurement_display }}</div></div>
-            <div class="row mb-2"><div class="col-lg-4 fw-bold text-muted">Packaging</div><div class="col-lg-8">{{ product.packaging_type|default:"—" }} {% if product.quantity_per_package %}({{ product.quantity_per_package }} per package){% endif %}</div></div>
-          </div>
-
           <div class="tab-pane fade" id="d-specs">
             <div class="table-responsive">
               <table class="table table-striped">
@@ -208,8 +250,9 @@
                   {% for av in product.attribute_values.all %}
                   <tr><td>{{ av.attribute.name }}</td><td>{{ av.value }} {{ av.attribute.unit }}</td></tr>
                   {% empty %}
-                  <tr><td colspan="2" class="text-center text-muted py-3">No specifications added.</td></tr>
+                  {% if not old_details %}<tr><td colspan="2" class="text-center text-muted py-3">No specifications added.</td></tr>{% endif %}
                   {% endfor %}
+                  {% for label, value in old_details %}<tr><td>{{ label }}</td><td>{{ value }}</td></tr>{% endfor %}
                 </tbody>
               </table>
             </div>
@@ -395,7 +438,12 @@
             </div>
             <div class="col-sm-6">
               <label for="{{ stock_add_form.supplier.id_for_label }}" class="form-label">Supplier (optional)</label>
-              {{ stock_add_form.supplier }}
+              <div class="input-group">
+                {{ stock_add_form.supplier }}
+                <button type="button" class="btn btn-outline-primary" data-lookup-add="supplier" data-lookup-target="{{ stock_add_form.supplier.id_for_label }}" title="Not listed? Add a new supplier">
+                  <i class="bi bi-plus-lg"></i> New
+                </button>
+              </div>
             </div>
             <div class="col-sm-6">
               <label for="{{ stock_add_form.invoice_number.id_for_label }}" class="form-label">Invoice/DR Number</label>
@@ -430,6 +478,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% if product.variation_group %}{% include 'inventory/_variation_picture_assets.html' %}{% endif %}
 {% if can.inventory_manage %}
 <script>
   // ?receive=N (from the Low Stock list or pop-up) opens Receive Stock with the suggested quantity.
@@ -457,6 +506,7 @@
     toggle();
   })();
 </script>
+{% lookup_quick_add "supplier" %}
 {% include 'inventory/_location_quick_add.html' %}
 <script src="{% static 'assets/js/location_quick_add.js' %}"></script>
 {% endif %}

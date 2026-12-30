@@ -1,6 +1,8 @@
 import re
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 
 from .models import (
     StorageLocation,
@@ -10,8 +12,11 @@ from .models import (
     InventoryActivityLog,
     Manufacturer,
     Product,
-    ProductImage,
+    ProductAttribute,
+    ProductAttributeValue,
     ProductPriceHistory,
+    ProductVariationGroup,
+    sorted_images,
 )
 from .utils import barcode_value_for
 from .validators import normalize_name
@@ -70,10 +75,254 @@ def generate_sku(category, brand=None, attempts=20):
 
     for i in range(1, attempts + 1):
         candidate = f"{prefix}{existing_max + i:05d}"
-        if not Product.objects.filter(sku=candidate).exists():
+        if not Product.objects.filter(Q(sku=candidate) | Q(barcode_number=candidate)).exists():
             return candidate
 
     raise RuntimeError("Could not generate a unique SKU after multiple attempts.")
+
+
+def _without_unit(value, unit):
+    """"10 mm" -> "10" when the attribute already shows "mm" after its value."""
+    if not unit:
+        return value
+    return re.sub(rf"(?<=\d)\s*{re.escape(unit)}$", "", value, flags=re.IGNORECASE)
+
+
+@transaction.atomic
+def save_specifications(product, rows):
+    """Make `rows` ([(attribute name, value)]) the product's specifications.
+    Attribute names not used before are added, so they are suggested next time."""
+    current = {spec.attribute_id: spec for spec in product.attribute_values.all()}
+    for name, value in rows:
+        attribute, _ = ProductAttribute.objects.get_or_create(
+            normalized_name=normalize_name(name), defaults={"name": " ".join(name.split())}
+        )
+        value = _without_unit(value, attribute.unit)
+        spec = current.pop(attribute.pk, None)
+        if spec is None:
+            ProductAttributeValue.objects.create(product=product, attribute=attribute, value=value)
+        elif spec.value != value:
+            spec.value = value
+            spec.save(update_fields=["value"])
+    for removed in current.values():
+        removed.delete()
+
+
+def set_variation_photo(product, upload):
+    """A variation has one photo: replace it, or add the first one."""
+    photo = main_picture(product)
+    if photo is None:
+        product.images.create(image=upload, is_primary=True)
+    else:
+        photo.image = upload
+        photo.is_primary = True
+        photo.save(update_fields=["image", "is_primary"])
+
+
+@transaction.atomic
+def rename_main_product(group, name, user, request=None):
+    """Rename the main product, and with it its variations."""
+    if name != group.name:
+        group.name = name
+        group.save(update_fields=["name", "updated_at"])
+    sync_variation_names(group, user, request=request)
+
+
+@transaction.atomic
+def update_main_product(group, name, changes, user, request=None):
+    """Save the main product's name and `changes` ({field: value}) to all its
+    variations. Raises ValidationError, saving nothing, if one can't have them."""
+    if changes:
+        for product in group.products.select_related("manufacturer", "variation_group").order_by("pk"):
+            before = snapshot_product_fields(product)
+            for field_name, value in changes.items():
+                setattr(product, field_name, value)
+            try:
+                product.validate_constraints()
+            except ValidationError as exc:
+                raise ValidationError([f"{product.variation_name}: {message}" for message in exc.messages])
+            product.updated_by = user
+            product.save(update_fields=[*changes, "updated_by", "updated_at"])
+            record_product_field_changes(product, before, user, request=request)
+    rename_main_product(group, name, user, request=request)
+
+
+def variation_key(variation):
+    """Two variations of one product are the same when all of these are."""
+    return (
+        normalize_name(variation.variation_name), normalize_name(variation.country_of_origin), variation.manufacturer_id
+    )
+
+
+def variation_labels(variations):
+    """A label for each: its name, plus the country, and if needed the
+    manufacturer, where several have the same name: "Red (Japan)"."""
+    by_name = {}
+    for variation in variations:
+        by_name.setdefault(normalize_name(variation.variation_name), []).append(variation)
+    labels = []
+    for variation in variations:
+        same = by_name[normalize_name(variation.variation_name)]
+        parts = []
+        if len(same) > 1:
+            parts.append(variation.country_of_origin)
+            if len({normalize_name(v.country_of_origin) for v in same}) < len(same) and variation.manufacturer:
+                parts.append(variation.manufacturer.name)
+        # Not "Japan (Japan, NGK)" when the country itself is the name.
+        parts = [p for p in parts if p and normalize_name(p) != normalize_name(variation.variation_name)]
+        labels.append(f"{variation.variation_name} ({', '.join(parts)})" if parts else variation.variation_name)
+    return labels
+
+
+def sync_variation_names(group, user, request=None):
+    """Make every product name "Main name - label", logging what changes."""
+    variations = list(group.products.exclude(variation_name="").select_related("manufacturer").order_by("pk"))
+    for product, label in zip(variations, variation_labels(variations)):
+        name = Product.full_variation_name(group.name, label)[:200]
+        if product.name == name:
+            continue
+        before = snapshot_product_fields(product)
+        product.name = name
+        product.normalized_name = normalize_name(name)
+        product.updated_by = user
+        product.save(update_fields=["name", "normalized_name", "updated_by", "updated_at"])
+        record_product_field_changes(product, before, user, request=request)
+
+
+def find_registered(name, category, brand, exclude_group=None):
+    """The product already registered under this name, category and brand (for
+    one with variations, its first variation), or None."""
+    group = ProductVariationGroup.objects.filter(
+        name__iexact=" ".join(name.split()), products__category=category, products__brand=brand
+    ).exclude(pk=exclude_group.pk if exclude_group else None).first()
+    if group:
+        return group.products.order_by("pk").first()
+    return Product.objects.filter(
+        normalized_name=normalize_name(name), category=category, brand=brand, variation_group=None, is_active=True
+    ).first()
+
+
+def find_same_name(name):
+    """Any registered product with this name, whatever its category or brand
+    (for one with variations, its first variation), or None."""
+    return Product.objects.filter(
+        Q(variation_group__name__iexact=" ".join(name.split()))
+        | Q(variation_group=None, normalized_name=normalize_name(name), is_active=True)
+    ).select_related("category", "brand", "variation_group").order_by("-variation_group", "pk").first()
+
+
+def convert_to_variation(product, variation_name):
+    """Turn a single product into the first variation of a new main product.
+    Its stock, prices and history stay; its images become the main product's."""
+    group = ProductVariationGroup.objects.create(name=product.name)
+    for order, image in enumerate(sorted_images(product)):
+        group.images.create(image=image.image.name, is_primary=order == 0, sort_order=order)
+        image.delete()  # the record only; the file is now the main product's
+    product.variation_group = group
+    product.variation_name = variation_name
+    product.save(update_fields=["variation_group", "variation_name", "updated_at"])
+    return group
+
+
+def shared_information(variations):
+    """(label, value) rows describing the item itself; country, manufacturer
+    and unit are listed with each variation. A detail that is not
+    the same for every variation reads "Differs per variation"; specifications
+    that differ go to variation.own_specs instead."""
+    def shared(get):
+        values = {str(get(v) or "") for v in variations}
+        return values.pop() if len(values) == 1 else "Differs per variation"
+
+    info = [
+        ("Category", shared(lambda v: v.category)),
+        ("Brand", shared(lambda v: v.brand)),
+        ("Made by", shared(lambda v: v.made_by)),
+    ]
+    specs = [
+        {s.attribute.name: f"{s.value} {s.attribute.unit}".strip() for s in v.attribute_values.all()} for v in variations
+    ]
+    common = {name: value for name, value in specs[0].items() if all(own.get(name) == value for own in specs)}
+    for variation, own in zip(variations, specs):
+        variation.own_specs = [(name, value) for name, value in own.items() if name not in common]
+    info += common.items()
+    info.append(("Description", shared(lambda v: v.description or v.short_description)))
+    return [(label, value or "—") for label, value in info]
+
+
+def product_rows(products, mark_matches=False):
+    """One row per single product and one per variation group, in the order of
+    `products`. A group lists all its variations, even if only some are in
+    `products`; with mark_matches those get is_match=True."""
+    products = list(products)
+    members = {}
+    group_ids = {p.variation_group_id for p in products if p.variation_group_id}
+    for variation in Product.objects.filter(variation_group__in=group_ids).select_related(
+        "category", "brand", "manufacturer", "location", "variation_group"
+    ).prefetch_related("images", "attribute_values__attribute").order_by("pk"):
+        members.setdefault(variation.variation_group_id, []).append(variation)
+
+    found = {p.pk for p in products}
+    rows, done = [], set()
+    for product in products:
+        group_id = product.variation_group_id
+        if not group_id:
+            rows.append({"product": product, "group": None})
+            continue
+        if group_id in done:
+            continue
+        done.add(group_id)
+        variations = members[group_id]
+        for variation in variations:
+            variation.picture = main_picture(variation)
+            variation.is_match = mark_matches and variation.pk in found
+        prices = [v.selling_price for v in variations]
+        rows.append({
+            "product": product,
+            "group": product.variation_group,
+            "variations": variations,
+            "information": shared_information(variations),
+            "pictures": sorted_images(product.variation_group),
+            # Shown when the main product has no image yet.
+            "first_photo": next((v.picture for v in variations if v.picture), None),
+            "stock": sum(v.quantity_on_hand for v in variations),
+            "low_count": sum(v.is_active and v.quantity_on_hand <= v.reorder_level for v in variations),
+            "inactive_count": sum(not v.is_active for v in variations),
+            "all_inactive": not any(v.is_active for v in variations),
+            "price_from": min(prices),
+            "price_to": max(prices),
+        })
+    return rows
+
+
+def reusable_variations(exclude_group=None):
+    """Variation lists already registered, to copy onto another item:
+    [{"id", "name", "rows": [{"variation", "country_of_origin", "manufacturer"}]}]
+    by name. Country and manufacturer are given only where they differ within
+    the group; otherwise they belong to that item, not to the variation."""
+    products = Product.objects.filter(variation_group__isnull=False).exclude(variation_name="")
+    if exclude_group is not None:
+        products = products.exclude(variation_group=exclude_group)
+    groups = {}
+    for group_id, name, variation, country, manufacturer in products.order_by("variation_group__name", "variation_group_id", "pk").values_list(
+        "variation_group_id", "variation_group__name", "variation_name", "country_of_origin",
+        "manufacturer_id",
+    ):
+        group = groups.setdefault(group_id, {"id": group_id, "name": name, "rows": []})
+        group["rows"].append({
+            "variation": variation, "country_of_origin": country, "manufacturer": manufacturer or "",
+        })
+    for group in groups.values():
+        for field in ("country_of_origin", "manufacturer"):
+            if len({row[field] for row in group["rows"]}) == 1:
+                for row in group["rows"]:
+                    row[field] = ""
+    return list(groups.values())
+
+
+def main_picture(owner):
+    """The main image of a Product or ProductVariationGroup itself, or None,
+    from prefetched images (no extra query)."""
+    return next(iter(sorted_images(owner)), None)
 
 
 def find_possible_duplicates(name, category=None, brand=None, size="", exclude_pk=None):
@@ -196,10 +445,10 @@ def record_activity(
 
 
 def get_image_slots(product):
-    """Map a product's images onto the fixed form slots.
+    """Map the images of a product (or variation group) onto the fixed form slots.
 
     "main" is the primary image; "optional_1".."optional_N" are the remaining
-    images in display order. Returns {slot_name: ProductImage or None}.
+    images in display order. Returns {slot_name: image or None}.
     """
     slots = {"main": None}
     slots.update({f"optional_{i}": None for i in range(1, OPTIONAL_PRODUCT_IMAGES + 1)})
@@ -216,7 +465,7 @@ def get_image_slots(product):
 
 
 def save_product_images(product, images_form):
-    """Apply a valid ProductImagesForm to `product`: replace, add or remove the
+    """Apply a valid ProductImagesForm to `product` (or a variation group): replace, add or remove the
     image in each slot, then make sure the product still has a primary image."""
     current = get_image_slots(product)
     data = images_form.cleaned_data
@@ -230,9 +479,7 @@ def save_product_images(product, images_form):
                     existing.image = upload
                     existing.save(update_fields=["image"])
                 else:
-                    ProductImage.objects.create(
-                        product=product, image=upload, is_primary=(slot == "main"), sort_order=sort_order
-                    )
+                    product.images.create(image=upload, is_primary=(slot == "main"), sort_order=sort_order)
             elif data.get(f"{slot}_remove") and existing:
                 existing.delete()
 
