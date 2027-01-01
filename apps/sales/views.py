@@ -12,9 +12,9 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from apps.dates import parse_date
 from apps.accounts.models import User
 from apps.accounts.permissions import (
     Permission, any_permission_required, has_full_access, permission_required, user_can,
@@ -160,7 +160,7 @@ def checkout_view(request):
     try:
         with transaction.atomic():
             # A counter order is locked so two cashiers cannot charge it twice.
-            order = counter_orders.pending_order(int(order_id)) if order_id.isdigit() else None
+            order = counter_orders.pending_order(int(order_id)) if order_id.isdecimal() else None
             sale = create_sale(
                 cashier=request.user,
                 lines=lines,
@@ -233,9 +233,9 @@ def sale_list_view(request):
         sales = sales.filter(created_at__gte=_day_start(date_from))
     if date_to:
         sales = sales.filter(created_at__lt=_day_start(date_to + datetime.timedelta(days=1)))
-    if see_all and cashier_id.isdigit():
+    if see_all and cashier_id.isdecimal():
         sales = sales.filter(cashier_id=int(cashier_id))
-    if customer_id.isdigit():
+    if customer_id.isdecimal():
         sales = sales.filter(customer_id=int(customer_id))
     if query:
         sales = sales.filter(
@@ -266,7 +266,7 @@ def sale_list_view(request):
             if see_all
             else [],
             "selected_cashier": cashier_id,
-            "selected_customer": customer_id if customer_id.isdigit() else "",
+            "selected_customer": customer_id if customer_id.isdecimal() else "",
             "selected_quick": quick,
             "date_from": date_from_raw,
             "date_to": date_to_raw,
@@ -712,7 +712,7 @@ def counter_orders_view(request):
     waiting = CounterOrder.objects.filter(status=CounterOrder.Status.PENDING).prefetch_related("items__product")
     if query:
         match = Q(customer_name__icontains=query) | Q(customer_phone__icontains=query)
-        if query.isdigit():
+        if query.isdecimal():
             match |= Q(number=int(query))
         waiting = waiting.filter(match)
     waiting = list(waiting.order_by("created_at"))
@@ -785,7 +785,7 @@ def counter_order_cancel_view(request, pk):
 def _order_for_pos(request):
     """The counter order to load into the POS (?order=<id>), or None."""
     raw = request.GET.get("order", "")
-    if not raw.isdigit():
+    if not raw.isdecimal():
         return None
     order = CounterOrder.objects.prefetch_related("items").filter(pk=int(raw)).first()
     if order is None or order.status != CounterOrder.Status.PENDING or order.order_date < timezone.localdate():

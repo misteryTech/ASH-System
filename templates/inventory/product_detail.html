@@ -349,7 +349,7 @@
           </div>
 
           <div class="tab-pane fade" id="d-stock">
-            <p class="text-muted small">Every stock addition is dated and logged — this is the last 20 for this product. See the full <a href="{% url 'inventory:activity_log_list' %}?q={{ product.sku }}">Inventory Activity Log</a> for the complete history.</p>
+            <p class="text-muted small">Every stock addition is dated and logged — this is the last 20 for this product. {% if can.activity_log_view %}See the full <a href="{% url 'inventory:activity_log_list' %}?q={{ product.sku }}">Inventory Activity Log</a> for the complete history.{% endif %}</p>
             <div class="table-responsive">
               <table class="table table-sm table-striped pd-table">
                 <thead><tr><th>Date Added</th><th>Quantity</th><th>Before → After</th><th>Added By</th><th>Remarks</th><th>Logged</th></tr></thead>

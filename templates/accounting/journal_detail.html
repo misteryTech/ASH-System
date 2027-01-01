@@ -13,7 +13,7 @@
           <span class="badge {% if entry.status == 'POSTED' %}bg-success{% elif entry.status == 'DRAFT' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ entry.get_status_display }}</span></h5>
         <div>{{ entry.description }}</div>
         <div class="small text-muted">{{ entry.date|date:"F d, Y" }} · {{ entry.get_source_type_display }}
-          {% with url=entry.source_url %}{% if url %} · <a href="{{ url }}">Open source record</a>{% endif %}{% endwith %}</div>
+          {% with url=entry.source_url %}{% if url and can.incoming_stock_view or url and '/stock/batches/' not in url %} · <a href="{{ url }}">Open source record</a>{% endif %}{% endwith %}</div>
       </div>
       <div class="d-flex flex-wrap gap-2">
         {% if entry.is_draft and can_manual %}

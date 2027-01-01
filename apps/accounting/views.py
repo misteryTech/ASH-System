@@ -9,8 +9,8 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
+from apps.dates import parse_date
 from apps.accounts.models import User
 from apps.accounts.permissions import Permission, has_full_access, user_can
 from apps.inventory.models import Supplier
@@ -242,7 +242,7 @@ def _editor_context(entry=None, opening=False, lines=None, date=None, descriptio
 
 def _posted_rows(request):
     return [
-        {"account_id": int(a) if a.isdigit() else "", "debit": d, "credit": c, "memo": m}
+        {"account_id": int(a) if a.isdecimal() else "", "debit": d, "credit": c, "memo": m}
         for a, d, c, m in zip(request.POST.getlist("account"), request.POST.getlist("debit"),
                               request.POST.getlist("credit"), request.POST.getlist("memo"))
     ]
@@ -400,7 +400,7 @@ def expense_list(request):
         expenses = expenses.filter(date__gte=date_from)
     expenses = expenses.filter(date__lte=date_to)
     account_id = request.GET.get("account", "")
-    if account_id.isdigit():
+    if account_id.isdecimal():
         expenses = expenses.filter(account_id=int(account_id))
     query = request.GET.get("q", "").strip()
     if query:
@@ -473,7 +473,7 @@ def bill_list(request):
     else:
         status = "all"
     supplier_id = request.GET.get("supplier", "")
-    if supplier_id.isdigit():
+    if supplier_id.isdecimal():
         bills = bills.filter(supplier_id=int(supplier_id))
     today = timezone.localdate()
     open_bills = SupplierBill.objects.exclude(status=SupplierBill.Status.PAID)
@@ -527,7 +527,7 @@ def cash_closing(request):
     cashiers = User.objects.filter(Q(role=User.Roles.CASHIER) | Q(sales__isnull=False)).distinct().order_by("first_name", "username")
     source = request.POST if request.method == "POST" else request.GET
     cashier = request.user
-    if can_all and source.get("cashier", "").isdigit():
+    if can_all and source.get("cashier", "").isdecimal():
         cashier = get_object_or_404(User, pk=int(source["cashier"]))
     elif not can_own:
         cashier = None
@@ -714,7 +714,7 @@ def report_balance_sheet(request):
 def report_general_ledger(request):
     accounts = Account.objects.all()
     account_id = request.GET.get("account", "")
-    account = accounts.filter(pk=int(account_id)).first() if account_id.isdigit() else None
+    account = accounts.filter(pk=int(account_id)).first() if account_id.isdecimal() else None
     if account is None:
         try:
             account = AccountingSettings.load().cash_on_hand

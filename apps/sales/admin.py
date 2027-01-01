@@ -18,9 +18,8 @@ class SaleAdmin(admin.ModelAdmin):
     """View-only: sales are created at the POS, which also moves the stock."""
 
     list_display = ["receipt_number", "created_at", "cashier_name", "payment_method", "item_count", "total"]
-    list_filter = ["payment_method"]
+    list_filter = ["created_at", "payment_method"]
     search_fields = ["receipt_number", "cashier_name", "items__product_name"]
-    date_hierarchy = "created_at"
     inlines = [SaleItemInline]
 
     def has_add_permission(self, request):

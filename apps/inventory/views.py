@@ -12,8 +12,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
+from apps.dates import parse_date
 from apps.accounts.models import User
 from apps.accounts.permissions import Permission, has_full_access, permission_required, user_can
 from apps.notifications import services as notify
@@ -413,8 +413,8 @@ def product_list(request):
             | Q(location__name__icontains=query)
             | Q(location__area__icontains=query)
         )
-    if category_filter:
-        products = products.filter(category_id=category_filter)
+    if category_filter.isdecimal():
+        products = products.filter(category_id=int(category_filter))
     if status_filter == "active":
         products = products.filter(is_active=True)
     elif status_filter == "inactive":
@@ -445,7 +445,7 @@ def low_stock_list(request):
     products = low_stock_queryset()
     if query:
         products = products.filter(Q(name__icontains=query) | Q(sku__icontains=query) | Q(barcode_number__icontains=query))
-    if category_filter.isdigit():
+    if category_filter.isdecimal():
         products = products.filter(category_id=int(category_filter))
     if show == "out":
         products = products.filter(quantity_on_hand=0)
@@ -613,7 +613,7 @@ def product_create(request):
     source = None
     source_id = request.POST.get("variation_of") or request.GET.get("variation_of")
     if source_id:
-        if not source_id.isdigit():
+        if not source_id.isdecimal():
             raise Http404
         source = get_object_or_404(Product.objects.select_related("variation_group", "manufacturer"), pk=source_id)
     with_variations = source is not None or request.POST.get("registration_type") == "variations"
@@ -805,7 +805,7 @@ def product_detail(request, pk):
     # Just received? Offer to print that batch's labels right away.
     just_received = None
     received_id = request.GET.get("received", "")
-    if received_id.isdigit():
+    if received_id.isdecimal():
         just_received = next((b for b in batches if b.pk == int(received_id)), None)
 
     variations = []
@@ -1030,6 +1030,8 @@ def activity_log_list(request):
         logs = logs.filter(effective_date__gte=date_from)
     if date_to:
         logs = logs.filter(effective_date__lte=date_to)
+    if not user_id.isdecimal():
+        user_id = ""
     if user_id:
         logs = logs.filter(user_id=user_id)
     if action:
@@ -1157,6 +1159,8 @@ def stock_incoming_list(request):
             | Q(batch_number__icontains=query)
             | Q(invoice_number__icontains=query)
         )
+    if not supplier_id.isdecimal():
+        supplier_id = ""
     if supplier_id:
         batches = batches.filter(supplier_id=supplier_id)
     if status == "open":

@@ -174,9 +174,9 @@ def catalog_view(request):
             Q(name__icontains=query) | Q(sku__icontains=query) | Q(barcode_number__icontains=query)
             | Q(part_number__icontains=query) | Q(oem_number__icontains=query) | Q(brand__name__icontains=query)
         )
-    if category.isdigit():
+    if category.isdecimal():
         products = products.filter(category_id=int(category))
-    if brand.isdigit():
+    if brand.isdecimal():
         products = products.filter(brand_id=int(brand))
     if stock in STOCK_FILTERS:
         products = products.filter(STOCK_FILTERS[stock])

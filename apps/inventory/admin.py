@@ -48,9 +48,8 @@ class StockBatchAdmin(ReadOnlyAdmin):
 @admin.register(BatchConsumption)
 class BatchConsumptionAdmin(ReadOnlyAdmin):
     list_display = ["created_at", "batch", "product", "movement_type", "quantity", "unit_cost", "reference", "created_by"]
-    list_filter = ["movement_type"]
+    list_filter = ["created_at", "movement_type"]
     search_fields = ["batch__batch_number", "product__name", "product__sku", "reference"]
-    date_hierarchy = "created_at"
 
 
 class ProductImageInline(admin.TabularInline):
@@ -79,6 +78,13 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ["category", "brand", "is_active"]
     search_fields = ["sku", "name", "barcode_number", "part_number", "oem_number"]
     inlines = [ProductImageInline, ProductCompatibilityInline, ProductAttributeValueInline, ProductSupplierInline]
+    readonly_fields = ["quantity_on_hand"]  # only stock_fifo.py changes stock
+
+    def get_queryset(self, request):
+        return Product.objects.order_by("-created_at")  # without the Trash
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # products are deleted through the Trash (trash.py)
 
 
 class VariationGroupImageInline(admin.TabularInline):
@@ -89,6 +95,10 @@ class VariationGroupImageInline(admin.TabularInline):
 @admin.register(ProductVariationGroup)
 class ProductVariationGroupAdmin(admin.ModelAdmin):
     inlines = [VariationGroupImageInline]
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # its variations would lose their main product
+
     list_display = ["name", "created_at"]
     search_fields = ["name"]
 
@@ -135,9 +145,8 @@ class InventoryActivityLogAdmin(admin.ModelAdmin):
     data. No add/change/delete, even for superusers."""
 
     list_display = ["created_at", "user", "action", "product_name_snapshot", "sku_snapshot", "quantity_changed"]
-    list_filter = ["action"]
+    list_filter = ["created_at", "action"]
     search_fields = ["product_name_snapshot", "sku_snapshot", "barcode_snapshot"]
-    date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
         return False

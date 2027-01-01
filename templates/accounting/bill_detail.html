@@ -31,7 +31,7 @@
     <div class="table-responsive">
       <table class="table table-sm table-hover align-middle">
         <thead><tr><th>Batch</th><th>Product</th><th>Received</th><th class="text-end">Qty</th><th class="text-end">Unit cost</th><th class="text-end">Total</th></tr></thead>
-        <tbody>{% for b in batches %}<tr><td><a href="{% url 'inventory:stock_batch_detail' b.pk %}">{{ b.batch_number }}</a></td><td>{{ b.product.name }}</td><td>{{ b.date_received|date:"M d, Y" }}</td><td class="text-end">{{ b.quantity_received }}</td><td class="text-end">{{ b.unit_cost|peso }}</td><td class="text-end">{{ b.total_cost|peso }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for b in batches %}<tr><td>{% if can.incoming_stock_view %}<a href="{% url 'inventory:stock_batch_detail' b.pk %}">{{ b.batch_number }}</a>{% else %}{{ b.batch_number }}{% endif %}</td><td>{{ b.product.name }}</td><td>{{ b.date_received|date:"M d, Y" }}</td><td class="text-end">{{ b.quantity_received }}</td><td class="text-end">{{ b.unit_cost|peso }}</td><td class="text-end">{{ b.total_cost|peso }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
     {% endif %}

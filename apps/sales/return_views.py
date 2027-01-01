@@ -93,7 +93,7 @@ def return_create_view(request, pk):
         ]
         product_ids = request.POST.getlist("new_product")
         new_qtys = request.POST.getlist("new_qty")
-        replacements = [(pid, _int(qty)) for pid, qty in zip(product_ids, new_qtys) if pid.isdigit()]
+        replacements = [(pid, _int(qty)) for pid, qty in zip(product_ids, new_qtys) if pid.isdecimal()]
         try:
             ret = returns.process_return(
                 sale,

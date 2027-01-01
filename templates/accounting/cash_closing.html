@@ -16,7 +16,7 @@
       <div class="col-md-3"><label class="form-label small mb-1" for="closingDate">Date</label>
         <input type="date" name="date" id="closingDate" class="form-control" value="{{ date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
       <div class="col-auto"><button class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> Show</button></div>
-      <div class="col-auto ms-auto"><a href="{% url 'accounting:report_cash_closings' %}" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> History</a></div>
+      {% if can.fin_reports_view %}<div class="col-auto ms-auto"><a href="{% url 'accounting:report_cash_closings' %}" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> History</a></div>{% endif %}
     </form>
   </div>
 </div>

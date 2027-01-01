@@ -14,10 +14,12 @@
         Products <span>| {{ rows|length }} product{{ rows|length|pluralize }}</span>
       </h5>
       <div class="d-flex gap-2 flex-wrap">
+        {% if can.inventory_manage %}
         <a href="{% url 'inventory:category_list' %}" class="btn btn-outline-secondary"><i class="bi bi-tags me-1"></i> Categories</a>
         <a href="{% url 'inventory:brand_list' %}" class="btn btn-outline-secondary"><i class="bi bi-award me-1"></i> Brands</a>
         <a href="{% url 'inventory:manufacturer_list' %}" class="btn btn-outline-secondary"><i class="bi bi-building me-1"></i> Manufacturers</a>
         <a href="{% url 'inventory:supplier_list' %}" class="btn btn-outline-secondary"><i class="bi bi-truck me-1"></i> Suppliers</a>
+        {% endif %}
         {% if can_trash %}<a href="{% url 'inventory:product_trash' %}" class="btn btn-outline-secondary"><i class="bi bi-trash me-1"></i> Trash{% if trash_count %} <span class="badge bg-secondary">{{ trash_count }}</span>{% endif %}</a>{% endif %}
         {% if can.inventory_manage %}
         <a href="{% url 'inventory:product_create' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Add Product</a>

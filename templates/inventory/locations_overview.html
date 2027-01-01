@@ -20,7 +20,7 @@
 {% endblock %}
 
 {% block content %}
-<p class="text-muted mb-3">Where the stock on hand is kept right now — the Store (selling floor) and the Stock Room. Read-only. Units come from each delivery's put-away location; what was fetched for each sale is in the <a href="{% url 'inventory:activity_log_list' %}">Inventory Activity Logs</a>.</p>
+<p class="text-muted mb-3">Where the stock on hand is kept right now — the Store (selling floor) and the Stock Room. Read-only. Units come from each delivery's put-away location; what was fetched for each sale is in the {% if can.activity_log_view %}<a href="{% url 'inventory:activity_log_list' %}">Inventory Activity Logs</a>{% else %}Inventory Activity Logs{% endif %}.</p>
 
 <div class="row g-3 mb-3">
   {% for a in area_cards %}
@@ -135,7 +135,7 @@
           <li class="list-group-item px-0 text-muted small">Nothing fetched yet.</li>
           {% endfor %}
         </ul>
-        <a href="{% url 'inventory:activity_log_list' %}?q=Fetched+from" class="btn btn-sm btn-outline-secondary mt-2">See all in Activity Logs</a>
+        {% if can.activity_log_view %}<a href="{% url 'inventory:activity_log_list' %}?q=Fetched+from" class="btn btn-sm btn-outline-secondary mt-2">See all in Activity Logs</a>{% endif %}
       </div>
     </div>
   </div>

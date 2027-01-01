@@ -24,7 +24,7 @@
         <td class="text-end">{{ row.line.debit|peso:True }}</td>
         <td class="text-end">{{ row.line.credit|peso:True }}</td>
         <td class="text-end">{{ row.balance|peso }}</td>
-        <td class="small">{% if not printing %}{% with url=row.entry.source_url %}{% if url %}<a href="{{ url }}">{{ row.entry.get_source_type_display }}</a>{% else %}{{ row.entry.get_source_type_display }}{% endif %}{% endwith %}{% else %}{{ row.entry.get_source_type_display }}{% endif %}</td>
+        <td class="small">{% if not printing %}{% with url=row.entry.source_url %}{% if url and can.incoming_stock_view or url and '/stock/batches/' not in url %}<a href="{{ url }}">{{ row.entry.get_source_type_display }}</a>{% else %}{{ row.entry.get_source_type_display }}{% endif %}{% endwith %}{% else %}{{ row.entry.get_source_type_display }}{% endif %}</td>
       </tr>
       {% empty %}
       <tr><td colspan="8" class="text-center text-muted py-4">No postings to this account in this period.</td></tr>
